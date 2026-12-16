@@ -43,12 +43,21 @@ Choose **Open terminal** and confirm the starting folder. Local shells work with
 | Add a terminal | Ctrl+T | ⌘T |
 | Find a terminal by name, folder or device | Ctrl+K | ⌘K |
 | Switch to a numbered tab | Ctrl+1–9 | ⌘1–9 |
+| Focus the pane in a direction | Ctrl+Alt+Arrow | ⌘⌥Arrow |
+| Zoom a pane or restore the split | Ctrl+Shift+Enter | ⌘⇧Enter |
+| Jump to the next terminal bell | Ctrl+Shift+J | ⌘⇧J |
 | Hide a tab when another profile exists | Ctrl+W | ⌘W |
 
 - **Split the workspace.** Add a second terminal, drag a tab onto the workspace and choose a pane. Seven layouts fit up to four terminals.
+- **Resize.** Drag a divider or the sidebar edge. Double-click to reset it. In the four-pane grid, hold Shift to move both vertical dividers together.
+- **Rearrange.** Drag a pane header onto another pane to swap their positions. Drag tabs left or right to reorder them.
 - **Focus a pane.** Double-click its header. Double-click again to return to the split.
 - **Keep sessions running.** Close the window and reopen it from the tray or menu bar. Use **Quit Orbit** to exit the app.
 - **Pick up later.** Keep the restore checkbox selected when launching a session. Orbit remembers the layout and retries dropped SSH connections. Ordinary shells start fresh after quitting. [See what survives a restart](docs/setup.md#what-gets-restored).
+
+## Sidebar reminders
+
+Use **+** beside **TODO** to add a reminder. Select a task and click its info button to set a date, time or category. The gear opens category settings, including weekday and time horizon presets. Reminders stay on this computer. Keep Orbit running for timed alerts.
 
 ## Development
 

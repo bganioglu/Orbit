@@ -2,8 +2,8 @@ import { packager } from '@electron/packager'
 
 // Ship only application files and production dependencies.
 const files = new Set([
-  '/main.js', '/bridge.js', '/security.js', '/recovery.js', '/launch.js', '/package.json',
-  '/orbit.png', '/ui', '/ui/index.html', '/ui/app.js', '/ui/style.css'
+  '/main.js', '/reminders.js', '/ui/todo-model.js', '/ui/todo.js', '/ui/todo.css', '/bridge.js', '/security.js', '/recovery.js', '/launch.js', '/package.json',
+  '/orbit.png', '/ui', '/ui/index.html', '/ui/app.js', '/ui/layout.js', '/ui/controls.js', '/ui/style.css'
 ])
 const arch = process.env.ORBIT_TARGET_ARCH || process.arch
 const result = await packager({

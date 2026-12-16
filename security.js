@@ -32,7 +32,7 @@ function workspace(v){
   keys[k]=v.keys?.[k]?hostKey(v.keys[k]).key:''
   if(keys[k])destination(h)
  }
- return {projects,hosts,keys,restore:v.restore!==false,autoMux:v.autoMux!==false,tabs:v.tabs,slots:v.slots,active:v.active,layout:v.layout,collapsed:v.collapsed===true,paste:v.paste==='off'?'off':'confirm'}
+ return {geometry:require('./ui/layout').preferences(v.geometry),projects,hosts,keys,restore:v.restore!==false,autoMux:v.autoMux!==false,tabs:v.tabs,slots:v.slots,active:v.active,layout:v.layout,collapsed:v.collapsed===true,paste:v.paste==='off'?'off':'confirm'}
 }
 function size(c,r){return Number.isInteger(c)&&c>=1&&c<=1000&&Number.isInteger(r)&&r>=1&&r<=500}
 function pasteable(s){return typeof s==='string'&&s.length>0&&s.length<=65536&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(s)}

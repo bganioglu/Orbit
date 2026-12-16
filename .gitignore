@@ -10,6 +10,7 @@ out/
 Thumbs.db
 .env*
 workspace.json*
+reminders.json*
 *.hosts
 .ssh/
 *.pem

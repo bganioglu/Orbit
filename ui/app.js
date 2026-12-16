@@ -1,4 +1,4 @@
-﻿const $=s=>document.querySelector(s), el=(tag,cls='',txt='')=>Object.assign(document.createElement(tag),{className:cls,textContent:txt})
+const $=s=>document.querySelector(s), el=(tag,cls='',txt='')=>Object.assign(document.createElement(tag),{className:cls,textContent:txt})
 const icons=['clapperboard','smartphone','tablet-smartphone','box','terminal']
 const colors=['#e5ad88','#93cb9d','#8cbaff','#bbabf5','#ccc']
 function icon(name,color='inherit',i=el('i')){
@@ -18,10 +18,10 @@ const layouts=[
  ['Large left','1/1/3/2','1/2','2/2'],['Large right','1/1','2/1','1/2/3/3'],
  ['Large top','1/1/2/3','2/1','2/2'],['Grid','1/1','1/2','2/1','2/2']]
 const machines={mac:'Mac',pc:'Windows PC'},live=new Map(),panes=new Map()
-let s,local,drag,preview,moving,restore
+let controls,s,local,drag,preview,moving,restore
 const profile=id=>s.projects.find(p=>p.id===id),pic=p=>icon(icons[p.art],colors[p.art])
 const save=()=>api.save(s).catch(e=>alert(e.message))
-const dot=id=>el('span','dot '+(live.get(id)?.pending||live.get(id)?.unread?'attention':live.get(id)?.running?'':'off'))
+const dot=id=>el('span','dot '+(controls.ringing(id)||live.get(id)?.pending||live.get(id)?.unread?'attention':live.get(id)?.running?'':'off'))
 function select(id){
  if(!s.tabs.includes(id))s.tabs.push(id)
  if(!s.slots.includes(id))s.slots[s.slots.indexOf(s.active)]=id
@@ -40,7 +40,11 @@ function place(index){
  for(const id of slots)if(!s.tabs.includes(id))s.tabs.push(id)
  hide();render()
 }
-function hide(){$('#picker').hidden=true;drag=null}
+function clearTarget(){
+ drag?.target?.classList.remove('insert-left','insert-right')
+ if(drag)drag.target=null
+}
+function hide(){clearTarget();$('#picker').hidden=true;drag=null}
 function show(id,idx){
  if(s.projects.length===1)return edit()
  moving=id;preview=idx;$('#picker').hidden=false
@@ -63,15 +67,34 @@ function targets(i){
  })
 }
 function draggable(node,id){
- node.onpointerdown=e=>{if(!e.button&&!e.target.closest('button'))drag={id,x:e.clientX,y:e.clientY}}
+ node.onpointerdown=e=>{if(!e.button&&!e.target.closest('button'))drag={id,x:e.clientX,y:e.clientY,tab:node.classList.contains('tab')}}
 }
 document.onpointermove=e=>{
  if(!drag||!(e.buttons&1))return
+ if(!drag.started&&drag.tab){
+  clearTarget()
+  const target=e.target.closest('.tab')
+  if(target&&Math.abs(e.clientX-drag.x)>6){
+   const before=s.tabs.indexOf(drag.id)
+   const index=[...$('#tabs').children].indexOf(target)
+   if(index!==before){
+    drag.target=target;drag.index=index
+    target.classList.add(before<index?'insert-right':'insert-left')
+   }
+  }
+ }
  if(!drag.started&&s.projects.length>1&&e.clientY>53&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>7){
  drag.started=true;show(drag.id,s.layout||1)
  }
 }
 document.onpointerup=e=>{
+ if(drag?.target&&!drag.started){
+ const {id,index}=drag
+ clearTarget();drag=null
+ s.tabs.splice(s.tabs.indexOf(id),1)
+ s.tabs.splice(index,0,id)
+ nav();save();return
+ }
  if(drag?.started){
  const b=e.target.closest('[data-index]')
  if(b&&drag.chosen)place(+b.dataset.index)
@@ -79,6 +102,11 @@ document.onpointerup=e=>{
  }else drag=null
 }
 document.onpointercancel=hide
+window.addEventListener('blur',()=>{if(drag)hide()})
+$('#tabs').addEventListener('wheel',e=>{
+ if(!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY))return
+ e.preventDefault();$('#tabs').scrollLeft+=e.deltaY
+},{passive:false})
 function closeTab(id){
  if(!s.tabs.includes(id))return render()
  if(s.tabs.length===1){const next=s.projects.find(p=>p.id!==id);if(!next)return edit();s.tabs.push(next.id)}
@@ -90,12 +118,14 @@ function closeTab(id){
  render()
 }
 function nav(){
+ controls.indicators()
  const list=$('#list'),tabs=$('#tabs')
  list.replaceChildren();tabs.replaceChildren()
+ tabs.style.flexBasis=(s.tabs.length*177-3)+'px'
  for(const id of s.tabs){
  const p=profile(id),tab=el('div','tab'+(s.active===id?' on':''))
  tab.append(pic(p),el('span','name',p.name))
- if(live.get(id)?.running||live.get(id)?.pending)tab.append(dot(id))
+ if(controls.ringing(id)||live.get(id)?.running||live.get(id)?.pending)tab.append(dot(id))
  if(s.projects.length>1)tab.append(button('x','Hide tab • keep session',()=>closeTab(id)))
  tab.onclick=()=>select(id);draggable(tab,id);tabs.append(tab)
  }
@@ -112,7 +142,7 @@ function nav(){
  const n=[...live.values()].filter(x=>x.running).length
  const waiting=[...live.values()].filter(x=>x.pending).length
  $('#status').replaceChildren(icon('terminal'),document.createTextNode(n+' running'+(waiting?'  ·  '+waiting+' pending':'')))
- $('#hint').textContent=s.projects.length===1?'Add a terminal to use split view':'Drag a tab into the workspace to split'
+ $('#hint').textContent=s.projects.length===1?'Add a terminal to use split view':s.layout?'Drag headers to swap · Double-click dividers to reset':'Drag a tab into the workspace to split'
  $('aside').hidden=s.collapsed
 }
 function render(){
@@ -123,7 +153,8 @@ function render(){
  let node=panes.get(id)
  if(!node){
  node=el('div','pane');panes.set(id,node);$('#grid').append(node)
- node.onpointerdown=()=>{
+ node.onpointerdown=e=>{
+ if(e.target.closest('.bar')&&!e.target.closest('button'))live.get(id)?.term.focus()
  if(id!==s.active){
  s.active=id
  if(live.has(id))live.get(id).unread=false
@@ -131,12 +162,16 @@ function render(){
  nav();save()
  }
  }
- new ResizeObserver(()=>{node.classList.toggle('compact',node.clientHeight<340||node.clientWidth<420);fit(id)}).observe(node)
+ node.sizeWatcher=new ResizeObserver(()=>node.classList.toggle('compact',node.clientHeight<340||node.clientWidth<420));node.sizeWatcher.observe(node)
  }
- node.hidden=false;node.style.gridArea=layouts[s.layout][k+1]
+ node.hidden=false
  node.classList.toggle('focus',s.slots.length>1&&id===s.active)
  const bar=el('div','bar')
- bar.append(pic(p),el('span','',p.name),el('span','path',' /  '+(p.dir||'~')),el('div','grow'))
+ controls.bindBar(bar,id)
+ if(s.layout)bar.append(icon('grip-vertical'))
+ const title=el('span','pane-title',p.name)
+ title.title=p.name+' · '+(p.dir||'~')
+ bar.append(pic(p),title,el('span','path folder',' /  '+(p.dir||'~')),el('div','grow'))
  if(t?.pending)bar.append(el('span','path',t.until?'Reconnecting…':'Needs attention'))
  if(t?.connecting)bar.append(el('span','path','Connecting…'))
  if(t?.running)bar.append(button('square','Stop session',()=>{if(confirm(p.device==='mac'&&(p.persist||(p.device!==local&&s.autoMux))?'Disconnect and turn off retries? A tmux session can continue on the Mac.':'End this terminal connection?'))api.stop(id)}))
@@ -156,7 +191,7 @@ function render(){
  },t.until?'Retry now':'Reconnect'),button('x','Cancel restoration',()=>api.cancel(id)))
  node.append(strip)
  }else if(!t.running){
- const end=el('div','row end',t.message);end.append(el('div','grow'),button('arrow-left','Return',()=>{dispose(id);render()},'Back'),button('rotate-cw','Restart',()=>start(p,t.mode),'Restart'));node.append(end)
+ const end=el('div','row end');end.append(el('span','name',t.message),button('arrow-left','Return',()=>{dispose(id);render()},'Back'),button('rotate-cw','Restart',()=>start(p,t.mode),'Restart'));node.append(end)
  }
  }else{
  const box=el('div','launch'),badge=el('div','badge'),choices=el('div','choices')
@@ -170,7 +205,14 @@ function render(){
  node.append(box)
  }
  })
- save();requestAnimationFrame(()=>{s.slots.forEach(fit);live.get(s.active)?.term.focus();$('.tab.on')?.scrollIntoView({block:'nearest',inline:'nearest'})})
+ controls.layout()
+ save();requestAnimationFrame(()=>{s.slots.forEach(fit);if(!document.querySelector('dialog[open]')&&!document.activeElement.closest('#todo'))live.get(s.active)?.term.focus()
+ const tab=$('.tab.on'),strip=$('#tabs')
+ if(tab){
+ const box=tab.getBoundingClientRect(),rail=strip.getBoundingClientRect()
+ if(box.left<rail.left)strip.scrollLeft+=box.left-rail.left
+ else if(box.right>rail.right)strip.scrollLeft+=box.right-rail.right
+ }})
 }
 function focusPane(id){
  if(s.layout){restore=[s.layout,s.slots];s.layout=0;s.slots=[id];s.active=id;render()}
@@ -178,20 +220,23 @@ function focusPane(id){
  else show(id,1)
 }
 function fit(id){const t=live.get(id);if(t?.screen.clientWidth>50&&t.screen.clientHeight>40)t.fit.fit()}
-function dispose(id){live.get(id)?.term.dispose();live.get(id)?.park?.remove();live.delete(id)}
+function dispose(id){live.get(id)?.observer?.disconnect();live.get(id)?.term.dispose();live.get(id)?.park?.remove();live.delete(id)}
 async function start(p,mode,restoreInfo){
  const id=p.id
  if(live.get(id)?.running||live.get(id)?.pending)return
  if(p.device!==local&&(!s.hosts[p.device]||!s.keys[p.device]))return settings()
  dispose(id)
- const term=new Terminal({fontFamily:'Jet, monospace',fontSize:13,lineHeight:1.22,scrollback:10000,cursorBlink:true,theme:{background:'#1b1b1b',foreground:'#e5e5e5',cursor:'#efefef',selectionBackground:'#484848'}})
+ const term=new Terminal({fontFamily:'Source Code Pro, monospace',fontSize:14,fontWeight:400,lineHeight:1.35,scrollback:10000,cursorBlink:true,theme:{background:'#1b1b1b',foreground:'#dedede',cursor:'#efefef',selectionBackground:'#484848'}})
  const addon=new FitAddon.FitAddon();term.loadAddon(addon)
  const t={term,mode,fit:addon,screen:el('div','screen'),running:true}
  live.set(id,t)
  if(!s.slots.includes(id)){
  const park=document.createElement('div');park.className='park';document.body.append(park);park.append(t.screen);t.park=park
  }
- render();term.open(t.screen);fit(id);if(id===s.active)term.focus()
+ render();term.open(t.screen)
+ t.observer=new ResizeObserver(()=>fit(id));t.observer.observe(t.screen)
+ term.onBell(()=>controls.bell(id))
+ fit(id);if(id===s.active&&!document.activeElement.closest('#todo')&&!document.querySelector('dialog[open]'))term.focus()
  term.parser.registerOscHandler(52,()=>true)
  term.onData(str=>api.input(id,str));term.onResize(({cols,rows})=>api.resize(id,cols,rows))
  term.attachCustomKeyEventHandler(e=>{
@@ -277,7 +322,7 @@ function edit(p){
  if(!confirm('Delete this terminal profile? Files will stay on disk.'))return
  modal.close();s.projects=s.projects.filter(x=>x!==p);dispose(id)
  if(s.tabs.length===1&&s.tabs[0]===id)s.tabs.push(s.projects[0].id)
- closeTab(id);panes.get(id)?.remove();panes.delete(id)
+ closeTab(id);panes.get(id)?.sizeWatcher.disconnect();panes.get(id)?.remove();panes.delete(id)
  }
 }
 $('#cancel').onclick=()=>modal.close()
@@ -286,8 +331,9 @@ $('#devices').onclick=settings
 $('#side').onclick=()=>{s.collapsed=!s.collapsed;render()}
 $('#layout').onclick=()=>$('#picker').hidden?show(s.active,s.layout):hide()
 document.addEventListener('keydown',e=>{
- if(modal.open||finder.open)return
- if(e.key==='Escape'&&!$('#picker').hidden){hide();e.stopPropagation();return}
+ if(!s||document.querySelector('dialog[open]')||e.target.closest?.('#todo'))return
+ if(controls.shortcuts(e)){e.preventDefault();e.stopPropagation();return}
+ if(e.key==='Escape'&&(drag||!$('#picker').hidden)){hide();e.stopPropagation();return}
  if(!(local==='mac'?e.metaKey:e.ctrlKey))return
  const k=e.key.toLowerCase()
  if(k==='k')switcher()
@@ -331,8 +377,9 @@ function switcher(){
 $('#switcher').onclick=switcher
 $('#dismiss').onclick=()=>finder.close()
 api.init().then(async({state,local:device,reopen})=>{
- local=device;document.body.className=device;s=state
- await document.fonts.load('13px Jet');render()
+ local=device;document.body.className=device;s=state;controls=workspaceControls()
+ setupTodos()
+ await Promise.all([400,700].map(weight=>document.fonts.load(weight+' 14px "Source Code Pro"')));render()
  for(const item of reopen)await start(profile(item.id),item.mode,item)
  render()
  await api.ready()

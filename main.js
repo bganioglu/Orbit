@@ -64,6 +64,7 @@ async function confirmAction(message,detail,label,choice){
   return result.response===1&&!quitting&&!locked&&stamp===epoch&&w.isVisible()
  }finally{busy=false}
 }
+require('./reminders')({folder:app.getPath('userData'),handle,send,available:()=>!locked&&!sleeping&&!quitting,show,icon})
 const marker='Orbit connected'
 const {target,plan,matches,outcome}=require('./recovery')
 const records=new Map(),pending=new Map(),timers=new Map(),dimensions=new Map()

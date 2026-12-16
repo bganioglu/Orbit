@@ -103,3 +103,71 @@ test('transport failure backs off, manual exit and authentication errors do not 
  assert.equal(outcome({code:0,remote:true}).phase,'ended')
  assert.equal(outcome({code:255,remote:false}).phase,'ended')
 })
+
+const geometry=require('./ui/layout')
+test('pane dimensions always fit all seven presets, including narrow windows',()=>{
+ for(const width of [850,1024,1320,1920])for(const height of [570,768,940]){
+  for(const side of [0,158,215,900]){
+   const w=width-(side?geometry.sidebar(width,side)+4:0)-8,h=height-86
+   for(let layout=0;layout<=6;layout++)for(const ratio of [0,0.25,0.5,0.75,1]){
+    const {panes,handles}=geometry.compute(layout,w,h,{x:ratio,y:1-ratio,bottom:1-ratio})
+    assert.equal(panes.length,[1,2,2,3,3,3,4][layout])
+    const boxes=[...panes,...handles.map(h=>h.track)]
+    assert.equal(boxes.reduce((a,b)=>a+b.width*b.height,0),w*h)
+    for(const p of panes){
+     assert.ok(p.width>=268&&p.height>=166)
+     assert.ok(p.left>=0&&p.top>=0&&p.left+p.width<=w&&p.top+p.height<=h)
+     for(const q of boxes)if(p!==q)assert.ok(p.left>=q.left+q.width||p.top>=q.top+q.height||q.left>=p.left+p.width||q.top>=p.top+p.height)
+    }
+   }
+  }
+ }
+})
+test('keyboard focus follows pane boundaries and favors the largest overlap',()=>{
+ const {panes}=geometry.compute(6,1100,750,{x:0.4,y:0.45,bottom:0.75})
+ assert.equal(geometry.neighbor(panes,0,'ArrowRight'),1)
+ assert.equal(geometry.neighbor(panes,0,'ArrowUp'),-1)
+ assert.equal(geometry.neighbor(panes,1,'ArrowDown'),2)
+ assert.equal(geometry.neighbor(panes,3,'ArrowUp'),1)
+})
+test('geometry migrates old workspaces, validates ratios and saves each layout',()=>{
+ const v=require('./security').initialWorkspace('pc')
+ delete v.geometry
+ assert.equal(workspace(v).geometry.side,215)
+ v.geometry={side:Infinity,splits:{3:{x:0.6},6:{x:NaN,bottom:2,y:'large'}}}
+ const g=workspace(v).geometry
+ assert.equal(g.side,215)
+ assert.equal(g.splits[3].x,0.6)
+ assert.deepEqual(g.splits[6],{x:0.5,y:0.5,bottom:0.99})
+ assert.deepEqual(workspace({...v,geometry:g}).geometry,g)
+})
+
+const todos=require('./ui/todo-model')
+const reminder={id:'task-1',title:'Review changes',date:'2026-12-16',time:'09:30',done:false,group:''}
+test('new checklist is empty and independent of terminal settings',()=>{
+ assert.deepEqual(todos.validate(todos.fresh()),{items:[],groups:[],preset:'simple'})
+})
+test('local reminders validate dates and times',()=>{
+ for(const bad of [{time:'29:00'},{time:'09:99'},{date:'2026-02-29'},{date:''},{title:'  '}])assert.throws(()=>todos.validate({...todos.fresh(),items:[{...reminder,...bad}]}))
+ assert.equal(todos.due(reminder),new Date(2026,11,16,9,30).getTime())
+ assert.ok(todos.overdue(reminder,new Date(2026,11,16,10)))
+ assert.ok(!todos.overdue({...reminder,done:true},new Date(2026,11,16,10)))
+ assert.equal(todos.due({...reminder,time:''}),null)
+})
+test('horizons roll over at local midnight and honor week boundaries',()=>{
+ const list={groups:todos.defaults('plan')}
+ const dates=['2026-12-16','2026-12-17','2026-12-20','2026-12-21','2027-01-01']
+ const classify=(date,now)=>todos.groupFor({...reminder,date},list,now)
+ assert.deepEqual(dates.map(d=>classify(d,new Date(2026,11,16))),['plan-0','plan-1','plan-2','plan-3','plan-5'])
+ assert.equal(classify('2026-12-16',new Date(2026,9,1)),'plan-4')
+ assert.equal(classify('2027-01-01',new Date(2026,11,31)),'plan-1')
+ assert.equal(classify('2026-12-16',new Date(2026,11,17)),'plan-0')
+})
+test('weekday names can be customized, manual grouping wins, removal keeps tasks',()=>{
+ const groups=todos.defaults('days').reverse()
+ assert.equal(todos.groupFor(reminder,{groups}),'days-2')
+ const item={...reminder,group:'days-0'}
+ assert.equal(todos.groupFor(item,{groups}),'days-0')
+ const clean=todos.validate({...todos.fresh(),items:[item]})
+ assert.deepEqual(clean.items,[reminder])
+})

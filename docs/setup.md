@@ -1,10 +1,27 @@
 # Set up Orbit
 
-[Back to Orbit](../README.md) · [Local setup](#local-setup) · [SSH](#connect-another-computer) · [Restoration](#what-gets-restored) · [Troubleshooting](#troubleshooting)
+[Back to Orbit](../README.md) · [Install a release](#install-a-release) · [Source setup](#run-from-source) · [SSH](#connect-another-computer) · [Restoration](#what-gets-restored) · [Troubleshooting](#troubleshooting)
 
-## Local setup
+## Install a release
 
-You only need to install Orbit on the machine where you want the window. Start here even if you plan to use SSH later.
+1. Go to [Orbit releases](https://github.com/bganioglu/Orbit/releases/latest). Download the installer or disk image for your computer. The source archives are for development.
+2. **Windows x64** — Open `Orbit-Windows-x64-Setup.exe`. The installer adds Orbit to your user account and the Start menu. Select the optional desktop shortcut if you want one.
+3. **macOS** — Open **Apple menu → About This Mac**. Choose `Orbit-macOS-arm64.dmg` for Apple silicon or `Orbit-macOS-x64.dmg` for Intel. Open the disk image, drag Orbit to Applications, then eject the disk image.
+4. Open Orbit, choose **Open terminal** and review the starting folder. Add a second terminal with **+** and choose **Layout** to split the window.
+
+Only install Orbit on the computer showing the dashboard. The remote computer needs SSH and the tools you want to use there.
+
+### Signing and updates
+
+Orbit is distributed without a verified publisher certificate. The Windows installer is unsigned. The Mac apps are ad hoc signed and have not been notarized by Apple. Your OS may warn or prevent launch. If you cannot verify the download, stop and use the source instructions below or wait for a publisher-signed release. Keep system protection enabled. See [Apple’s app safety guidance](https://support.apple.com/en-us/102445) and [Microsoft’s SmartScreen overview](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+
+For an optional integrity check, compare the download's SHA-256 digest with the matching entry in `SHA256SUMS.txt` on the same release. A matching checksum verifies the file bytes, not the publisher’s identity. In PowerShell use `Get-FileHash -Algorithm SHA256 <file>`. On Mac use `shasum -a 256 <file>`. Replace `<file>` with the path to the download.
+
+For updates, save any local work and choose **Quit Orbit** from the tray or menu bar before installing the newer version. Merely closing the window may leave Orbit running.
+
+## Run from source
+
+These steps are for development or building locally. Skip them if you installed a release.
 
 1. Install [Node.js 24](https://nodejs.org/) with npm and [Git](https://git-scm.com/downloads). Open a new PowerShell window on Windows or Terminal on macOS. Run `node --version` and `npm --version` to check the installation.
 2. Download and run Orbit from source.
@@ -29,7 +46,7 @@ Run `ssh -V` to check that the system OpenSSH client is available for the offlin
 - **Windows** — Run `npm run package`. Open `Orbit.exe` inside the generated folder under `build/`. Move the entire folder together if needed. Create a shortcut to the executable.
 - **macOS** — Run `zsh Build-Mac.command` from the repository root. The script installs dependencies, checks the build and reveals the resulting app in Finder. Run this on a Mac.
 
-Local builds are unsigned. If the operating system warns about a build, verify its origin. You can run the reviewed source with `npm start` without changing system security settings.
+These local builds do not include a verified publisher signature.
 
 ## Connect another computer
 

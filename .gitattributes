@@ -1,0 +1,9 @@
+* text=auto
+*.command text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.md text eol=lf
+*.png binary
+*.ico binary
+*.icns binary

@@ -1,19 +1,31 @@
 name: Build desktop downloads
 on:
   workflow_dispatch:
+    inputs:
+      cross:
+        description: Build Apple silicon on Intel if native runners are unavailable
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build on ${{ matrix.os }}
+    name: Build ${{ matrix.target }} on ${{ matrix.os }}
+    env:
+      ORBIT_TARGET_ARCH: ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-26, macos-15-intel]
+        include:
+          - {target: Windows, os: windows-2025, arch: x64}
+          - {target: Intel, os: macos-15-intel, arch: x64}
+          - target: Apple-silicon
+            os: ${{ inputs.cross && 'macos-15-intel' || 'macos-26' }}
+            arch: arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +41,7 @@ jobs:
         run: bash packaging/mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Orbit-${{ matrix.os }}
+          name: Orbit-${{ matrix.target }}
           path: release/*
           if-no-files-found: error
           compression-level: 0
@@ -46,7 +58,7 @@ jobs:
         with:
           merge-multiple: true
           path: release
-      - name: Create draft after all launch checks pass
+      - name: Create draft after all build checks pass
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

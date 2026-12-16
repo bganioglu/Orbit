@@ -18,7 +18,7 @@ function launch(p, local, home=os.homedir(), dataDir){
     if(!path.isAbsolute(dir)||!fs.statSync(dir,{throwIfNoEntry:false})?.isDirectory()) throw Error('Choose an existing project folder.')
     if(!win&&p.persist){
       if(!/^[a-z0-9-]+$/i.test(p.id)) throw Error('Invalid session ID')
-      return ['tmux',['new-session','-A','-s','orbit-'+p.id,...(p.mode==='shell'?[]:[claude])],dir]
+      return ['tmux',['-u','new-session','-A','-s','orbit-'+p.id,...(p.mode==='shell'?[]:[claude])],dir]
     }
     if(p.mode==='shell')return [win?path.join(system,'WindowsPowerShell','v1.0','powershell.exe'):'/bin/zsh',win?['-NoLogo','-NoProfile']:['-l'],dir]
     const exe=path.join(home,'.local','bin',win?'claude.exe':'claude')
@@ -46,7 +46,8 @@ function launch(p, local, home=os.homedir(), dataDir){
       if(!/^[a-z0-9-]+$/i.test(p.id)) throw Error('Invalid session ID')
       check(!p.autoMux||/^[a-f0-9]{64}$/.test(p.signature),'Missing profile signature')
       const name='orbit-'+(p.autoMux?p.signature.slice(0,24):p.id)
-      const mux='exec tmux new-session -A -s '+name+(p.mode==='shell'?'':' '+quote(claude))
+      // SSH may omit locale variables. Without -u tmux replaces Unicode with underscores.
+      const mux='exec tmux -u new-session -A -s '+name+(p.mode==='shell'?'':' '+quote(claude))
       run=p.autoMux?'if command -v tmux >/dev/null 2>&1; then '+mux+'; else '+run+'; fi':mux
     }
     args.push("echo 'Orbit connected'; "+'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; cd -- '+folder+' && '+run)

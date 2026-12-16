@@ -4,7 +4,7 @@
 
 Run a development server, watch tests and work on another machine without juggling windows. Start with one local shell. Add tabs as you go, then drag them into a split view when you need to see more than one at a time.
 
-[Setup guide](docs/setup.md) · [Connect another computer](docs/setup.md#connect-another-computer) · [Troubleshooting](docs/setup.md#troubleshooting)
+[Setup guide](docs/setup.md) · [First SSH connection](#first-ssh-connection) · [Troubleshooting](docs/setup.md#troubleshooting)
 
 ![Orbit with a web app on the left and API and test terminals stacked on the right](docs/workspace.png)
 *The Orbit interface with sample terminal output.*
@@ -22,6 +22,125 @@ Choose your computer below. The downloads include the runtime. No Git, Node.js o
 On a Mac, check **Apple menu → About This Mac**. Choose Apple silicon if you see **Chip** and Intel if you see **Processor**.
 
 **Signing status** — The Windows installer is unsigned. The Mac apps have local ad hoc signatures and are not Apple-notarized. Windows or macOS may warn or block launch. Review the [installation notes](docs/setup.md#install-a-release) and [release checksums](https://github.com/bganioglu/Orbit/releases/latest/download/SHA256SUMS.txt).
+
+## First SSH connection
+
+SSH lets you type in Orbit on one computer and run commands on another. **Skip this section for local terminals.** Install Orbit only on the computer where you want the window. The other computer needs to be awake with SSH enabled. It can run without an open terminal window.
+
+Start with both computers on the same trusted network. Wi-Fi and Ethernet can work together. Orbit uses port 22. Leave router port forwarding off.
+
+You’ll copy two different lines that both start with `ssh-ed25519`. Here’s where each goes.
+
+| Public key | Copy from | Put it in |
+| --- | --- | --- |
+| Login key · `id_ed25519.pub` | Computer running Orbit | Remote account’s authorized keys |
+| Host key · `ssh_host_ed25519_key.pub` | Remote computer | Orbit → Device settings |
+
+**Only share files ending in `.pub`.** Keep the private key and its passphrase on the computer running Orbit. Transfer public keys using a trusted method, such as a USB drive.
+
+### 1. Choose your direction
+
+Expand **one** walkthrough. Run each command on the computer named above it, then continue to step 2.
+
+<details>
+<summary><strong>I use Orbit on Windows and want a Mac terminal</strong></summary>
+
+**Windows · PowerShell** — Check for a login key.
+
+```powershell
+Test-Path "$HOME\.ssh\id_ed25519.pub"
+```
+
+If you see `False`, run `ssh-keygen -t ed25519`. Press Enter for the default location and choose a passphrase. If asked to overwrite a key, answer **no**. If you see `True`, reuse your existing key.
+
+```powershell
+Get-Content "$HOME\.ssh\id_ed25519.pub"
+```
+
+Copy the whole output line to the Mac. If Windows cannot find `ssh-keygen`, install **OpenSSH Client** from Windows Optional Features and reopen PowerShell.
+
+**Mac · System Settings → General → Sharing** — Turn on [Remote Login](https://support.apple.com/guide/mac-help/mchlp1066/mac). Click the info button, choose **Only these users** and add your account. Note the login address shown there. If it says `ssh alex@studio.local`, use just `alex@studio.local` in Orbit.
+
+**Mac · Terminal** — Sign in as that user and run these lines.
+
+```sh
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+nano ~/.ssh/authorized_keys
+```
+
+Paste the Windows login key on a new line at the end. Keep any existing lines. Press **Control+O**, **Enter**, then **Control+X** to save and exit.
+
+Still on the Mac, get its **host key** and **fingerprint**. Keep both results visible for step 3.
+
+```sh
+cat /etc/ssh/ssh_host_ed25519_key.pub
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+If the file is missing, confirm Remote Login is on. Run `ssh-keyscan -t ed25519 localhost` on the Mac to trigger the first local SSH connection, then retry the two commands above. Use the key from the file. If it’s still missing, stop and check the [SSH setup guide](docs/setup.md#connect-another-computer).
+
+</details>
+
+<details>
+<summary><strong>I use Orbit on a Mac and want a Windows terminal</strong></summary>
+
+**Mac · Terminal** — Check for a login key.
+
+```sh
+cat ~/.ssh/id_ed25519.pub
+```
+
+If the file is missing, run `ssh-keygen -t ed25519`. Press Enter for the default location, choose a passphrase and repeat the `cat` command. Never overwrite an existing key. Copy the entire public key line to Windows.
+
+**Windows · Settings** — Search for **Optional features** and install [OpenSSH Server](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) if needed. Open **PowerShell as administrator** and run these commands to start SSH now and after restarts.
+
+```powershell
+Start-Service sshd
+Set-Service -Name sshd -StartupType Automatic
+```
+
+**Windows · regular PowerShell** — Sign in as the account you want to use remotely. Run `$env:USERNAME` for the username and `ipconfig` for the IPv4 address of the active Wi-Fi or Ethernet adapter. Combine them like `alex@192.168.1.20`.
+
+For a **standard local account**, run these commands. Administrators should skip this block. In Notepad, create the file if prompted, append the Mac login key on its own line, then save and close. Keep the filename `authorized_keys` without a `.txt` extension.
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+if (!(Test-Path "$HOME\.ssh\authorized_keys")) { New-Item -ItemType File "$HOME\.ssh\authorized_keys" }
+notepad.exe "$HOME\.ssh\authorized_keys"
+```
+
+For an **administrator account**, Windows uses `C:\ProgramData\ssh\administrators_authorized_keys` by default. Follow [Microsoft’s administrator key instructions](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement) for the file permissions.
+
+Still on Windows, get its **host key** and **fingerprint**. Keep both results visible for step 3.
+
+```powershell
+Get-Content "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"
+ssh-keygen -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"
+```
+
+</details>
+
+### 2. Prepare your login key for reconnects
+
+Skip to step 3 if your key has no passphrase. Otherwise, load it into the SSH agent on the computer running Orbit so automatic retries can use it. Enter the passphrase when prompted.
+
+- **Mac** — Run `ssh-add ~/.ssh/id_ed25519` in Terminal.
+- **Windows** — In administrator PowerShell, run `Set-Service ssh-agent -StartupType Automatic`, then `Start-Service ssh-agent`. In your regular PowerShell, run `ssh-add "$HOME\.ssh\id_ed25519"`. See [Microsoft’s SSH agent guide](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement).
+
+### 3. Connect in Orbit
+
+1. Open **Device settings** at the bottom of the sidebar. Enter the remote account and address in **SSH destination**. Use `username@hostname` or `username@IPv4` without the word `ssh`. Orbit ignores SSH config aliases.
+2. In **ED25519 public host key**, paste the entire `ssh-ed25519` line from the remote computer’s host key file. Save.
+3. Choose **New terminal**, give it a name and select the remote **Device**. Leave **Project folder** blank for now. Save and click **Open terminal**.
+4. Compare Orbit’s **SHA256** fingerprint with the one printed on the remote computer. **Cancel if they differ.** If they match, click **Connect**.
+5. Run `hostname` and `whoami`. Seeing the remote computer’s name and account confirms you’re connected.
+
+Keep **Restore approved sessions and reconnect** enabled. On a remote Mac, optional [tmux session persistence](docs/setup.md#what-gets-restored) can keep a shell running while Orbit is closed.
+
+**Stuck?** A timeout usually means the remote computer is asleep or unreachable. For `Permission denied (publickey)`, check the username and the login key saved for that account. Orbit requires key-based login. [More troubleshooting](docs/setup.md#troubleshooting)
 
 ## Build from source
 

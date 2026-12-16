@@ -8,7 +8,13 @@ test('SSH destination and quoting',()=>{
  assert.ok(args.at(-1).includes("cd -- \"$HOME\"/'My work/it'\\''s here' && exec claude"))
  assert.throws(()=>launch({...base,host:'-x'},'pc'))
 })
-test('tmux stable session',()=>assert.match(launch({...base,persist:true},'pc')[1].at(-1),/tmux new-session -A -s orbit-sample 'claude'/))
+test('tmux stable session',()=>assert.match(launch({...base,persist:true},'pc')[1].at(-1),/tmux -u new-session -A -s orbit-sample 'claude'/))
+test('UTF-8 on automatic tmux attach keeps the existing session name and shell fallback',()=>{
+ const p={...base,mode:'shell',autoMux:true,signature:'a'.repeat(64)}
+ const command=launch(p,'pc')[1].at(-1)
+ assert.ok(command.includes('exec tmux -u new-session -A -s orbit-'+'a'.repeat(24)+'; else exec "$SHELL" -l; fi'))
+ assert.equal(launch({...p,autoMux:false},'pc')[1].at(-1).includes('tmux'),false)
+})
 test('Windows remote folder',()=>{
  const args=launch({...base,device:'pc',dir:"C:\\Project's"},'mac')[1]
  assert.equal(Buffer.from(args.at(-1).split(' ').at(-1),'base64').toString('utf16le').split('; Set-Location').at(-1)," -ErrorAction Stop -LiteralPath 'C:\\Project''s'; & claude")
@@ -81,6 +87,7 @@ test('Claude resumes by unique ID and never submits a prompt',()=>{
  assert.ok(args(false).at(-1).includes('--session-id '+r.token))
  assert.ok(args(true).at(-1).includes('--resume '+r.token))
  assert.ok(args(true).at(-1).includes('command -v tmux'))
+ assert.ok(args(true).at(-1).includes('exec tmux -u new-session -A -s orbit-'))
  assert.ok(args(true).includes('BatchMode=yes'))
  assert.ok(args(true).includes('ServerAliveInterval=15'))
  assert.ok(!args(false).includes('BatchMode=yes'))

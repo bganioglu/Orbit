@@ -32,7 +32,7 @@ aside #list{min-height:76px;flex:0 2 auto;max-height:28%}
 .assignTask i{width:14px;height:14px}
 .todo-row.chosen .assignTask{display:flex}
 #agHeader{padding-left:12px;color:#aaa;font-size:12px}
-#agHeader:empty,.inAgents #tabs,.inAgents #layout,.inAgents #add,.inAgents main>footer,.inAgents #grid,.inAgents #picker{display:none}
+#agHeader:empty,.inAgents #tabs,.inAgents #allTabs,.inAgents #layout,.inAgents #add,.inAgents main>footer,.inAgents #grid,.inAgents #picker{display:none}
 #agents{display:flex;flex-direction:column;flex:1;min-height:0;background:#191919}
 #agents,.agScroll,#agentModal{scrollbar-width:thin;scrollbar-color:#424242 transparent}
 .agScroll{flex:1;min-height:0;overflow:auto}
@@ -53,6 +53,11 @@ aside #list{min-height:76px;flex:0 2 auto;max-height:28%}
 .agPage p,#agentModal p{font-size:13px;color:#c6c6c6;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
 .agPage .agPlan p{max-width:78%;margin:9px 0 0}
 .agPage .agAmber,#ag-error{color:#ebc395}
+.agRemovable{display:flex;align-items:center;gap:6px;border-bottom:1px solid #2d2d2d}
+.agRemovable .agRow{flex:1;min-width:0;border:0}
+.agTrash{color:#929292;flex:none}
+.agTrash i{width:15px;height:15px}
+.agTrash:hover,.agTrash:focus-visible{color:#ffaaa3;background:#ed887411}
 .agRow{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;gap:13px;border-radius:0;padding:12px 5px;border-bottom:1px solid #2d2d2d}
 .agRow b{display:grid;place-items:center;background:#262626;border:1px solid #363636;border-radius:10px;width:36px;height:36px;flex:none;color:#bcafe9}
 .agRow:nth-of-type(even) b{color:#a2bdec}

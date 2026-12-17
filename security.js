@@ -31,7 +31,7 @@ function workspace(v){
  const tasks=projects.filter(p=>p.assignment).map(p=>p.assignment.task)
  check(new Set(tasks).size===tasks.length,'A task already has a terminal')
  const subset=(a,set)=>Array.isArray(a)&&a.length>0&&a.length<=set.size&&new Set(a).size===a.length&&a.every(x=>set.has(x))
- check(subset(v.tabs,ids)&&subset(v.slots,new Set(v.tabs))&&v.slots.includes(v.active)&&Number.isInteger(v.layout)&&[1,2,2,3,3,3,4][v.layout]===v.slots.length)
+ check(subset(v.tabs,ids)&&subset(v.slots,new Set(v.tabs))&&v.slots.includes(v.active)&&Number.isInteger(v.layout)&&require('./ui/layout').counts[v.layout]===v.slots.length)
  const hosts={},keys={}
  for(const k of ['pc','mac']){
   const h=v.hosts?.[k]??''

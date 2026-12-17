@@ -160,6 +160,11 @@ async function setupTodos(){
   form.onsubmit=e=>{e.preventDefault();fn()}
   return actions
  }
+ async function deleteTask(id){
+  const item=data.items.find(t=>t.id===id)
+  if(!item||!confirm('Delete “'+item.title+'” from Tasks and TODO? Terminals, runs and schedules will continue.'))return false
+  return save({...data,items:data.items.filter(t=>t.id!==id)})
+ }
  function details(item,isNew=false){
   const form=open(isNew?'New reminder':'Reminder details')
   const title=el('input')
@@ -196,7 +201,7 @@ async function setupTodos(){
   },isNew?'Add':'Save')
   if(!isNew){
    const remove=button('trash-2','Delete reminder',async()=>{
-    if(confirm('Delete this reminder? Any associated agent runs or schedules will continue until cancelled in Agents.')&&await save({...data,items:data.items.filter(t=>t.id!==item.id)}))dialog.close()
+    if(await deleteTask(item.id))dialog.close()
    })
    remove.className='todo-delete';actions.prepend(remove)
   }
@@ -253,7 +258,7 @@ async function setupTodos(){
   },'Done')
   dialog.showModal()
  }
- Studio.bind({details,draw,compose:()=>compose(),closeEditor,reveal,complete:id=>{const item=data.items.find(t=>t.id===id);return item&&upsert({...item,done:true})}})
+ Studio.bind({deleteTask,details,draw,compose:()=>compose(),closeEditor,reveal,complete:id=>{const item=data.items.find(t=>t.id===id);return item&&upsert({...item,done:true})}})
  Studio.todos(data)
  add.onclick=()=>compose()
  settings.onclick=customize

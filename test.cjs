@@ -112,13 +112,13 @@ test('transport failure backs off, manual exit and authentication errors do not 
 })
 
 const geometry=require('./ui/layout')
-test('pane dimensions always fit all seven presets, including narrow windows',()=>{
+test('pane dimensions always fit all presets, including narrow windows',()=>{
  for(const width of [850,1024,1320,1920])for(const height of [570,768,940]){
   for(const side of [0,158,215,900]){
    const w=width-(side?geometry.sidebar(width,side):0),h=height-78
-   for(let layout=0;layout<=6;layout++)for(const ratio of [0,0.25,0.5,0.75,1]){
-    const {panes,handles}=geometry.compute(layout,w,h,{x:ratio,y:1-ratio,bottom:1-ratio})
-    assert.equal(panes.length,[1,2,2,3,3,3,4][layout])
+   for(let layout=0;layout<geometry.counts.length;layout++)for(const ratio of [0,0.25,0.5,0.75,1]){
+    const {panes,handles}=geometry.compute(layout,w,h,{...Object.fromEntries(Object.keys(geometry.defaults(layout)).map(k=>[k,ratio])),y:1-ratio,bottom:1-ratio})
+    assert.equal(panes.length,[1,2,2,3,3,3,4,5,6,7,8,9][layout])
     assert.equal(panes.reduce((a,b)=>a+b.width*b.height,0),w*h)
     assert.equal(handles.length,panes.length-1)
     for(const {vertical,track} of handles){
@@ -128,7 +128,7 @@ test('pane dimensions always fit all seven presets, including narrow windows',()
      assert(panes.some(p=>(vertical?p.left:p.top)===edge))
     }
     for(const p of panes){
-     assert.ok(p.width>=268&&p.height>=166)
+     assert.ok(layout<7?p.width>=268&&p.height>=166:p.width>=189&&p.height>=164)
      assert.ok(p.left>=0&&p.top>=0&&p.left+p.width<=w&&p.top+p.height<=h)
      for(const q of panes)if(p!==q)assert.ok(p.left>=q.left+q.width||p.top>=q.top+q.height||q.left>=p.left+p.width||q.top>=p.top+p.height)
     }
@@ -296,4 +296,75 @@ test('task worktree IPC binds to the saved folder, requires approval and ignores
  }finally{
   for(const [key,value] of Object.entries(prior))if(value===undefined)delete process.env[key];else process.env[key]=value
  }
+})
+test('expanded layouts round-trip and reject out-of-range slots',()=>{
+ const projects=Array.from({length:9},(_,i)=>({id:'p'+i,name:'Shell',device:'pc',dir:'',art:4}))
+ const tabs=projects.map(p=>p.id)
+ for(let layout=7;layout<geometry.counts.length;layout++){
+  const s={projects,tabs,slots:tabs.slice(0,geometry.counts[layout]),layout,active:'p0'}
+  assert.deepEqual(workspace(workspace(s)).slots,s.slots)
+  assert.throws(()=>workspace({...s,layout:layout+1}))
+ }
+})
+const meter=require('./usage.cjs')
+test('Codex quota probe only requests usage and accepts partial and split responses',async()=>{
+ const child="require('node:readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);if(m.method==='initialize')console.log(JSON.stringify({id:m.id,result:{}}));else if(m.method==='account/rateLimits/read'){const s=JSON.stringify({id:m.id,result:{rateLimitsByLimitId:{codex:{primary:{usedPercent:0,windowDurationMins:300},secondary:{usedPercent:44,windowDurationMins:10080}}}}});process.stdout.write(s.slice(0,20));setTimeout(()=>console.log(s.slice(20)),5)}else if(m.method!=='initialized')process.exit(2)})"
+ assert.deepEqual(await meter.codexUsage([process.execPath,'-e',child]),[{percent:0,minutes:300,reset:null},{percent:44,minutes:10080,reset:null}])
+ assert.throws(()=>meter.source('other'))
+})
+test('usage filters stale windows, out-of-range values and unexpected fields',()=>{
+ assert.deepEqual(meter.clean({codex:[{percent:-1},{percent:50,reset:1}],claude:[{percent:52}],time:0,status:'on',secret:'ignore'}),{time:null,status:'on',claude:[],codex:[]})
+})
+test('Claude opt-in preserves custom commands, saves numbers only and uninstalls',t=>{
+ const fs=require('node:fs'),path=require('node:path'),dir=fs.mkdtempSync(path.join(__dirname,'.test-meter-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const f=path.join(dir,'settings.json'),settings={theme:'dark',statusLine:{command:'custom',type:'command'}}
+ const update=action=>meter.claudeStatus(action,dir,process.execPath)
+ fs.writeFileSync(f,JSON.stringify(settings))
+ assert.equal(update('enable').status,'custom')
+ assert.deepEqual(JSON.parse(fs.readFileSync(f)),settings)
+ delete settings.statusLine;fs.writeFileSync(f,JSON.stringify(settings))
+ assert.equal(update('enable').status,'on')
+ require('node:child_process').execFileSync(process.execPath,[path.join(dir,'orbit-usage.cjs')],{input:JSON.stringify({session_id:'private',rate_limits:{five_hour:{used_percentage:37.5},seven_day:{used_percentage:60}}})})
+ assert.deepEqual(update('read').claude.map(x=>x.percent),[37.5,60])
+ assert(!fs.readFileSync(path.join(dir,'orbit-usage.json'),'utf8').includes('private'))
+ assert.equal(update('disable').status,'off')
+ assert.deepEqual(JSON.parse(fs.readFileSync(f)),settings)
+ assert.deepEqual(fs.readdirSync(dir),['settings.json'])
+})
+test('usage requires the active profile, a live endpoint for automatic reads and confirmation for setup',async()=>{
+ const state=remoteState(),requests=[]
+ let usage
+ meter.register({handle:(key,fn)=>{assert.equal(key,'usage');usage=fn},available:()=>true,connected:()=>false,local:'pc',state:()=>state,
+  confirmAction:async(...args)=>{requests.push(args);return false}})
+ await assert.rejects(usage('other','autoX'))
+ await assert.rejects(usage(state.active,'shell'))
+ assert.equal(await usage(state.active,'auto'),null)
+ assert.equal(requests.length,0)
+ for(const op of ['enable','disable','refresh'])assert.equal(await usage(state.active,op),null)
+ assert.equal(requests.length,3)
+ assert(requests.every(x=>x[1].includes('SHA256:')))
+})
+test('tmux recovery targets only the exact session launched for this profile',()=>{
+ const profile={...base,autoMux:true,signature:'1'.repeat(64)}
+ assert.equal(launch.muxName(base),null)
+ assert.equal(launch.muxName({...profile,device:'pc'}),null)
+ const session=launch.muxName(profile)
+ assert.equal(session,'orbit-'+'1'.repeat(24))
+ assert(launch(profile,'pc')[1].at(-1).includes(' -s '+session))
+ assert.equal(launch.muxName({...base,persist:true}),'orbit-sample')
+ const target='='+session+':'
+ assert.deepEqual(launch.muxCommand(session,false,false),['display-message','-p','-t',target,'mode:#{pane_mode}'])
+ const command=launch.muxCommand(session,true,false)
+ assert.deepEqual(command.slice(0,7),['if-shell','-F','-t',target,'#{==:#{pane_mode},copy-mode}','send-keys -X -t '+target+' cancel',';'])
+ const remote=launch.muxCommand(session,true,true)
+ assert.ok(remote.includes("'send-keys -X -t "+target+" cancel' ';' 'display-message'"))
+ assert(!launch.muxCommand(session,false,true).includes('send-keys'))
+})
+test('tmux mode requests reject command fragments and unscoped targets',()=>{
+ for(const value of ['','orbit-','orbit-;exit','orbit-foo:2','orbit-foo bar','other','orbit-$(date)',null]){
+  assert.throws(()=>launch.muxCommand(value,true,true))
+ }
+ assert.throws(()=>launch.muxCommand('orbit-sample','q',true))
+ assert.throws(()=>launch.muxName({...base,persist:true,id:'bad:2'}))
 })

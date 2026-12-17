@@ -4,7 +4,7 @@ function workspaceControls(){
  const handles=new Map()
  const bellQueue=new Set()
  const bells=$('#bells')
- let resizing,move,model,hot
+ let resizing,model
  const paint=(node,box)=>{
   for(const key of ['left','top','width','height'])node.style[key]=box[key]+'px'
  }
@@ -34,12 +34,12 @@ function workspaceControls(){
     h=el('div','divider '+(vertical?'vertical':'horizontal'))
     h.tabIndex=0;h.setAttribute('role','separator')
     h.setAttribute('aria-orientation',vertical?'vertical':'horizontal')
-    h.setAttribute('aria-label',key==='y'?'Row height':key==='bottom'?'Lower pane width':'Pane width')
+    h.setAttribute('aria-label',!vertical?'Row height':key==='bottom'?'Lower pane width':'Pane width')
     bind(h,key)
     handles.set(key,h);grid.append(h)
    }
    h.hidden=false;paint(h,track)
-   range(h,pos,min,total-min)
+   range(h,pos,min,part.max)
   }
  }
  function range(h,current,min,max){
@@ -63,9 +63,9 @@ function workspaceControls(){
    s.geometry.side=PaneLayout.sidebar(innerWidth,pos)
    layout()
   }else{
-   const {total,min}=metric(key)
+   const {total,min,max}=metric(key)
    const splits=s.geometry.splits[s.layout]
-   splits[key]=Math.max(min,Math.min(total-min,pos))/total
+   splits[key]=Math.max(min,Math.min(max,pos))/total
    if(s.layout===6&&key!=='y'){
     const other=key==='x'?'bottom':'x'
     if(linked)splits[other]=splits[key]
@@ -83,6 +83,7 @@ function workspaceControls(){
   if(cancel){s.geometry=before;layout()}
   else save()
   s.slots.forEach(fit)
+  finishGesture()
  }
  function bind(handle,key){
   handle.setAttribute('aria-description','Drag to resize. Double-click or press Enter to reset.')
@@ -104,7 +105,7 @@ function workspaceControls(){
   handle.onlostpointercapture=()=>finish()
   handle.onpointercancel=()=>finish(true)
   handle.ondblclick=e=>{
-   adjust(key,key==='side'?215:metric(key).total/2,e.shiftKey);save()
+   adjust(key,key==='side'?215:metric(key).total*PaneLayout.defaults(s.layout)[key],e.shiftKey);save()
   }
   handle.onkeydown=e=>{
    const {vertical,pos}=metric(key)
@@ -118,46 +119,9 @@ function workspaceControls(){
  bind(sideGrip,'side')
  new ResizeObserver(arrange).observe(grid)
  window.addEventListener('resize',layout)
- function dropTarget(e){
-  const node=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pane')
-  return node&&node!==panes.get(move.id)?node:null
- }
- function resetMove(){
-  hot?.classList.remove('drop-target')
-  hot=null
-  document.body.classList.remove('moving')
-  move=null
- }
- function bindBar(bar,id){
-  bar.title='Drag to swap panes · Double-click to focus or restore'
-  bar.onpointerdown=e=>{
-   if(e.button||e.target.closest('button')||s.slots.length<2)return
-   move={id,x:e.clientX,y:e.clientY,bar}
-   bar.setPointerCapture(e.pointerId)
-  }
-  bar.onlostpointercapture=()=>{if(move?.bar===bar)resetMove()}
-  bar.onpointermove=e=>{
-   if(move?.bar!==bar||!(e.buttons&1))return
-   if(!move.started&&Math.hypot(e.clientX-move.x,e.clientY-move.y)<6)return
-   move.started=true
-   document.body.classList.add('moving')
-   const next=dropTarget(e)
-   if(next!==hot){hot?.classList.remove('drop-target');hot=next;hot?.classList.add('drop-target')}
-  }
-  bar.onpointerup=e=>{
-   if(move?.bar!==bar)return
-   const target=move.started&&dropTarget(e)
-   resetMove()
-   const a=s.slots.indexOf(id),b=s.slots.findIndex(x=>panes.get(x)===target)
-   if(a<0||b<0)return
-   const order=s.slots.slice()
-   order[a]=s.slots[b];order[b]=s.slots[a]
-   s.slots=order;s.active=id;render()
-  }
- }
  function indicators(){
   for(const id of bellQueue)if(!live.has(id))bellQueue.delete(id)
-  if(document.hasFocus())bellQueue.delete(s.active)
+  if(document.hasFocus()&&!minimized.has(s.active))bellQueue.delete(s.active)
   for(const [id,node] of panes)node.classList.toggle('ring',bellQueue.has(id))
   bells.hidden=!bellQueue.size
   bells.querySelector('span').textContent=String(bellQueue.size)
@@ -167,13 +131,13 @@ function workspaceControls(){
   if(id){bellQueue.delete(id);select(id)}
  }
  function bell(id){
-  if(id===s.active&&document.hasFocus())return
+  if(id===s.active&&!minimized.has(id)&&document.hasFocus())return
   bellQueue.add(id)
   indicators();nav()
  }
  function shortcuts(e){
-  if(e.key==='Escape'&&(resizing||move)){
-   finish(true);resetMove();return true
+  if(e.key==='Escape'&&resizing){
+   finish(true);return true
   }
   if(!(local==='mac'?e.metaKey:e.ctrlKey))return false
   if(e.altKey&&/^Arrow(Up|Down|Left|Right)$/.test(e.key)){
@@ -186,7 +150,7 @@ function workspaceControls(){
   return false
  }
  bells.onclick=jump
- window.addEventListener('blur',()=>{finish();resetMove()})
+ window.addEventListener('blur',()=>{finish()})
  window.addEventListener('focus',()=>{if(bellQueue.has(s.active))nav()})
- return {layout,bindBar,bell,indicators,shortcuts,ringing:id=>bellQueue.has(id)}
+ return {isSizing:()=>!!resizing,layout,bell,indicators,shortcuts,ringing:id=>bellQueue.has(id)}
 }

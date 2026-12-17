@@ -450,8 +450,33 @@ function hub({folder,state,local,handle,confirmAction,available}){
   }
   if(action==='cancel'||action==='forget'){
    const r=await rpc({action:'read'})
-   const info=action==='forget'?'Delete this run history? Files and branches will be kept. You will lose access to cleanup for this run.':'Stop this run and retain its files?'
-   if(!await confirmAction(r.title,info,action==='forget'?'Delete history':'Cancel run'))return null
+   const deleting=action==='forget'
+   const stop=deleting&&!['Approved','Cancelled','Failed','Blocked','Ready for review'].includes(r.state)
+   if(deleting){
+    check(!sending.has(link.id)&&!link.status.startsWith('Syncing'),'Wait for the last update to finish.')
+    check(q.rev===undefined||q.rev===r.rev,'Run updated. Refresh before deleting.')
+   }
+   const info=deleting?(stop?'Cancel this run and delete its history? ':'Delete this run history? ')+
+    'The task, files and branches will stay. Cleanup for this run will no longer be available.':'Stop this run and retain its files?'
+   if(!await confirmAction(r.title,info,deleting?(stop?'Cancel and delete':'Delete history'):'Cancel run'))return null
+   if(deleting){
+    let revision=r.rev
+    if(stop){
+     const cancelled=await rpc({action:'cancel',rev:r.rev})
+     check(cancelled.id===link.id&&cancelled.state==='Cancelled','Refresh before deleting.')
+     revision=cancelled.rev
+     recordStatus(db,link,cancelled)
+    }
+    try{
+     const removed=await rpc({action:'forget',rev:revision})
+     check(removed.id===link.id&&removed.state==='Forgotten','Deletion not confirmed.')
+    }catch(e){
+     if(r.state==='Ready for review'&&e.message.includes('Action unavailable'))throw Error('Update the runner in Settings to delete unapproved results.')
+     throw e
+    }
+    db.prepare('DELETE FROM links WHERE id=?').run(link.id)
+    return true
+   }
   }
   if(action==='accept'){
    check(!sending.has(link.id)&&link.status==='Ready for review','Refresh before approving')
@@ -463,7 +488,6 @@ function hub({folder,state,local,handle,confirmAction,available}){
   finally{if(action==='accept')sending.delete(link.id)}
   if(action==='artifact')return r
   check(r.id===link.id&&typeof r.state==='string','Invalid run response')
-  if(action==='forget'){db.prepare('DELETE FROM links WHERE id=?').run(r.id);return true}
   const space=config().spaces.find(w=>w.id===link.space)
   if(link.status!==r.state&&space?.notifications&&['Ready for review','Awaiting approval','Needs clarification','Missed start','Failed','Blocked'].includes(r.state)){
    const {Notification}=require('electron')

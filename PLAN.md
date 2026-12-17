@@ -86,6 +86,25 @@ Benchmark sanitized real-world examples across software, UI, research, video and
 
 ## Development journal
 
+### Terminal input recovery
+- [x] Suppress terminal mouse motion during layout gestures and wheel events during and for 250 ms after a drag or resize. Restore focus to the active pane without stealing focus from text fields.
+- [x] Check the active tmux session after scrolling or rearranging. Offer Back to live when copy mode is detected, plus a context menu and Ctrl/Command+Shift+End shortcut. Use the session name from launch and the same pinned endpoint for remote checks. Only a user action can send the tmux copy-mode cancel command.
+- Evidence includes 122 passing Node tests, Windows packaged checks and a clean preview startup. The Electron fixtures verified arrow delivery after swapping, resizing, cancelling and choosing layouts, wheel isolation, and no application input during recovery. Tested the exact tmux commands on a disposable Mac server with two similarly named sessions. Recovery left the second pane in copy mode and repeated recovery was harmless.
+- [ ] Verify native Mac desktop gestures. Copy mode remains available for intentional history browsing. Remote mode detection requires working noninteractive SSH.
+
+### Direct pane handling
+- [x] Dragging a pane header highlights its direct swap target. The layout presets temporarily occupy the tab strip. Moving up to the strip opens the placement grid. Alt or Option dragging in terminal content uses the same behavior.
+- [x] Minimize from the header or with Ctrl/Command+Shift+M. Preserve open tabs, terminal identity and a per-workspace record of prior position and layout. The final minimized pane offers a restore button. Selecting a minimized tab brings it back.
+- Evidence includes 120 passing Node tests and the packaged Windows suite with drag-up placement, direct swap, Escape cleanup, zoom, last-pane restore, reload, terminal identity and 850 × 570 geometry. Inspected the highlighted swap target and the nine-pane view. The separate Windows preview passed a clean startup test. Native macOS pointer and keyboard validation remains open.
+
+### Workspace quality of life
+- [x] Display the primary reported percentage used per provider alongside the running count. Read Codex App Server limits and support opt-in Claude Code status-line readings. Keep only numeric readings and timestamps in the Claude cache. Preserve custom status lines. Reuse the pinned endpoint without a runner dependency.
+- [x] Add explicit deletion to Agents, run details, Tasks, reminder details, profiles and the workspace switcher. Keep output files. Confirm active cancellation and respect revision and dependency checks. Older remote runners need an update to delete results still awaiting review.
+- [x] Retain the seven existing pane IDs and add layouts for five to nine terminals. Use the same picker for tabs, pane headers and Alt/Option-drag inside xterm. Add quick terminal search to the tab strip.
+- [x] Route terminal shortcuts, right-click Paste and native paste through the confirmation path. Preserve shell interrupts, xterm bracketed paste and paste limits. Explain unavailable clipboard input.
+- Evidence on Windows includes 120 passing Node tests, packaged Electron flows, a clean preview startup, and screenshot inspection at 850 × 570. The clipboard fixture used real xterm key events with an isolated text clipboard, simulated permissions and PTY. The packaged deletion flow exercised cancellation and SQLite history. A pinned Mac probe returned a Codex usage window. Claude enable, capture and removal used temporary settings only.
+- [ ] Verify on native macOS, including a live Claude subscription after voluntary status-line setup. Recheck tmux selection with Shift and native clipboard menus on both platforms.
+
 ### Terminal assignments
 
 - [x] Default to a fresh task terminal for Claude Code or Codex. Preserve separate Managed mode, explicit launch approval, user-controlled prompt submission, pinned SSH and tmux recovery. Return to an existing terminal by TODO ID without duplicate launches.

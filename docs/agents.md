@@ -2,6 +2,19 @@
 
 The Windows and macOS development builds use a separate **Orbit Agents Alpha** data directory. Your existing Orbit profile is left in place. There are no default cloud connections. The sample UI in the design references is not a live provider.
 
+## Provider usage
+
+Orbit checks the active connected computer approximately every 90 seconds while the window is visible. The numbers show provider limits across the account. Token totals and API billing are separate. Click the footer for the reporting window, reset time and latest reading. A disconnected terminal can be checked with Refresh. A remote check without an active connection asks for confirmation.
+
+- Codex uses the CLI’s `account/rateLimits/read` request without submitting a prompt. Make sure the CLI is on PATH and signed in to an account that reports limits.
+- Claude Code supplies five-hour and seven-day windows when available. On each computer where you want this, choose Enable Claude meter. Node.js must be installed. Orbit adds `statusLine` to the user settings in the Claude configuration directory (normally `~/.claude`), writes `orbit-usage.cjs`, and caches only percentages, window lengths and timestamps in `orbit-usage.json`. Settings are updated by atomic replacement. Existing custom status lines are left alone. Use Disable Claude meter to remove Orbit’s entry, helper and cache. Restart Claude Code after changing the setting. A fresh reading may require a new interaction. Orbit never sends a prompt to refresh a meter.
+
+## Removing items
+
+Use the trash icon in **Tasks** or reminder details to delete a checklist item. This leaves terminals, runs and schedules intact. In **Agents**, delete a run from the list or its detail header. Confirming an active run’s deletion cancels it first. Deleting history keeps files and branches but removes Orbit’s cleanup controls for that run. Clean up unwanted Git copies before deleting. A scheduled dependency can prevent deletion. Connect the original computer first. Older remote runners may need **Settings → Execution computer → Enable or update Mac runner** to delete results awaiting review.
+
+Use **Edit terminal → Delete profile** to remove a terminal. A live connection requires explicit confirmation to stop. Closing a tab alone keeps the session. To delete a non-default workspace, switch out of it and remove its runs first. Its tasks and terminals move to the default workspace. Its preferences are deleted.
+
 ## Updating a preview
 
 Keep the same data folder for compatible updates. The executable may change. Point launchers to the existing preview profile, preserving any explicit `--user-data-dir` argument, and reserve new folders for isolated tests or incompatible migrations. If a new profile is necessary, use **Device settings → Use saved connection**, check the fingerprint and save. A saved address may need updating if the remote computer moved.
@@ -170,7 +183,7 @@ Mixed-provider review, implementation and capacity fallback require explicit opt
 
 - Workspaces share the device SSH settings. Each has its own terminal profiles, layout, tasks and instructions. Switching leaves running terminals alive.
 - The original JSON files remain canonical for reminders and terminal restoration. Pre-migration backups are in pre-agents. SQLite stores workspace bindings and run links in orbit.sqlite, with job state on the execution machine under runner/runs.sqlite or OrbitRunner/runs.sqlite.
-- Files and databases are local plain text. Protect the OS account and backups. Delete finished history from Review. This retains output files. Clear saved memory in workspace settings. Global memory applies to all workspaces. Skills require per-task activation.
+- Files and databases are local plain text. Protect the OS account and backups. Delete finished history from Agents or Review. This retains output files. Clear saved memory in workspace settings. Global memory applies to all workspaces. Skills require per-task activation.
 - Analysis selects up to 18 small text files using filenames and the request. You can prioritize project-relative paths under Attach context. URLs are reference text only. Exclusion rules reduce exposure but cannot identify every secret.
 - Git-backed software tasks use a separate detached worktree from HEAD. Other workflows use a separate folder. This version applies exact text edits. It does not run arbitrary shell scripts, project builds, audio/video renderers or UI tools on behalf of an agent. Read-only reports may have no changed files.
 - Before publication, verify the repository, intended default base branch, commit and diff. An approved GitHub task can use the installed GitHub CLI and Git credentials on the execution computer to explicitly commit, push and create a PR. Merge is separate, checks the PR head commit and requires repository permissions. No bypass of branch protection is requested.

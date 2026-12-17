@@ -6,7 +6,7 @@ const root=process.env.ORBIT_TEST_ARCHIVE||path.resolve(__dirname,'..')
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'orbit-panes-'))
 app.setPath('userData',dir)
 const state=require(path.join(root,'security')).initialWorkspace(process.platform==='win32'?'pc':'mac')
-state.projects=['Web app','API','Tests','Shell'].map((name,i)=>({...state.projects[0],id:'pane'+i,dir:'',name,art:[3,1,4,4][i]}))
+state.projects=['Web app','API','Tests','Shell','Docs','Assets','Notes','Review','Build'].map((name,i)=>({...state.projects[0],id:'pane'+i,dir:'',name,art:[3,1,4,4][i]??4}))
 state.tabs=state.projects.map(p=>p.id)
 state.slots=state.tabs.slice(0,3)
 state.active=state.tabs[0]
@@ -21,7 +21,7 @@ const output=[
 ]
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 app.once('browser-window-created',(_,w)=>w.webContents.once('did-finish-load',async()=>{
- const js=q=>w.webContents.executeJavaScript(q)
+ const js=q=>w.webContents.executeJavaScript(q).catch(e=>{console.error(q.slice(0,200));throw e})
  const shot=async name=>{
   if(!process.env.ORBIT_FIXTURE_SHOTS)return
   await wait(350)
@@ -37,7 +37,7 @@ app.once('browser-window-created',(_,w)=>w.webContents.once('did-finish-load',as
    const area=nodes.map(node=>node.getBoundingClientRect()).reduce((sum,r)=>sum+r.width*r.height,0)
    return [nodes.length,Math.round(Math.abs(area-grid.width*grid.height)),grid.left-$('aside').getBoundingClientRect().right,
     nodes.every(node=>getComputedStyle(node).borderTopWidth==='0px'&&getComputedStyle(node).borderRadius==='0px'),
-    s.slots.every(id=>live.get(id).term.options.theme.background===panes.get(id).dataset.surface),
+    s.slots.every(id=>!live.has(id)||live.get(id).term.options.theme.background===panes.get(id).dataset.surface),
     nodes.filter(node=>node.classList.contains('focus')).length]
   }+")()")
   assert.deepEqual(result,[n,0,0,true,true,n>1?1:0])
@@ -86,20 +86,89 @@ app.once('browser-window-created',(_,w)=>w.webContents.once('did-finish-load',as
   // Electron's synthetic mouseMove reports buttons=0 and releases capture.
   const coords='clientX:'+to.x+',clientY:'+to.y
   const headerEvent=type=>js("$('.pane.focus .bar').dispatchEvent(new PointerEvent('pointer"+type+"',{bubbles:true,buttons:1,"+coords+"}))")
+  const wheel=()=>js("live.get(s.active).screen.dispatchEvent(new WheelEvent('wheel',{deltaY:-10,bubbles:true,cancelable:true}))")
   await headerEvent('move')
-  assert(await js("!!$('.pane.drop-target')&&!$('.moveLabel')"))
+  assert.equal(await wheel(),false,'drag must not scroll the underlying terminal')
+  assert(await js("$('#picker').hidden&&!!$('.pane.drop-target')&&!!$('header #presets')&&s.layout===6"))
+  await shot('swap')
   await headerEvent('up')
+  assert.equal(await wheel(),false,'drop momentum must not enter scrollback')
   await mouse('mouseUp',to)
   assert(await js("s.slots[3]!=='pane0'&&!$('.drop-target')&&!document.body.classList.contains('moving')"))
   await verify(4)
+  await wait(300)
+  assert.equal(await wheel(),true,'ordinary scrolling must remain available')
+  const assertArrows=async()=>{
+   await wait(80)
+   assert(await js("document.activeElement===live.get(s.active).term.textarea"))
+   await js("window.keys=[];window.recordKeys=live.get(s.active).term.onData(d=>window.keys.push(d));void 0")
+   for(const type of ['keyDown','keyUp'])w.webContents.sendInputEvent({type,keyCode:'Up'})
+   await wait(85)
+   assert.deepEqual(await js("window.recordKeys.dispose();window.keys"),['\x1b[A'])
+  }
+  await assertArrows()
+  await mouse('mouseDown',await center('#grid > .divider.vertical:not([hidden])'))
+  assert.equal(await wheel(),false)
+  await mouse('mouseUp',await center('#grid > .divider.vertical:not([hidden])'))
+  await assertArrows()
+  const startHeader=async()=>{
+   await pointer("$('.pane.focus .bar')",'down',75)
+   await pointer("$('#grid')",'move',245)
+  }
+  const beforeOrder=await js('s.slots.join()')
+  await startHeader()
+  await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+  assert(await js("!drag&&!$('.drop-target')&&!!$('#picker #presets')&&$('#picker').hidden"))
+  assert.equal(await js('s.slots.join()'),beforeOrder)
+  await assertArrows()
+  await startHeader()
+  await pointer("$('#grid')",'move',22)
+  assert(await js("!$('#picker').hidden&&!!$('header #presets')"))
+  await pointer("$('#presets').children[7]",'enter',25)
+  assert(await js("!$('#picker').hidden&&$('#targets').children.length===5&&!$('#picker').textContent.trim()"))
+  await pointer("$('#targets').children[4]",'up',410)
+  assert(await js("$('#picker').hidden&&!!$('#picker #presets')&&s.slots[4]==='pane0'"))
+  await verify(5)
+  await assertArrows()
+  const minimize="panes.get(s.active).querySelector('[title=\"Minimize terminal\"]').click()"
+  await js("window.originalTerm=live.get(s.active).term;"+minimize)
+  await verify(4)
+  assert(await js("s.tabs.includes('pane0')&&panes.get('pane0').hidden&&live.get('pane0').running"))
+  await js("$('.tab.minimized').click()")
+  await verify(5)
+  assert(await js("s.slots[4]==='pane0'&&s.layout===7&&live.get('pane0').term===window.originalTerm"))
+  await js("focusPane(s.active);"+minimize)
+  await verify(4)
+  await js("$('.tab.minimized').click()")
+  await verify(5)
   w.setSize(850,570)
   await wait(300)
-  for(const [i,count] of [1,2,2,3,3,3,4].entries()){
+  for(const [i,count] of [1,2,2,3,3,3,4,5,6,7,8,9].entries()){
    await js('show(s.active,'+i+');place(0)')
    await verify(count)
   }
+  assert(await js("!$('#allTabs').hidden&&[...document.querySelectorAll('.bar,.choices')].every(b=>b.scrollWidth<=b.clientWidth+1)"))
   await shot('minimum')
-  console.log('PASS: text-free drag and drop, flush layouts, terminal backgrounds, focus, resize and zoom')
+  await js("$('#allTabs').click()")
+  assert(await js("$('#finder').open&&$('#matches').children.length===9"))
+  await js("$('#dismiss').click();closeTab(s.active)")
+  await verify(8)
+  await js("show('pane0',0);place(0);s.tabs=['pane0'];render();"+minimize)
+  assert(await js("!!$('#restorePane')&&panes.get('pane0').hidden&&live.get('pane0').running&&!terminalTarget({target:document.body})"))
+  await js("$('#restorePane').click()")
+  await verify(1)
+  assert(await js("live.get('pane0').term===window.originalTerm&&!minimized.size"))
+  await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'M',shiftKey:true,ctrlKey:true,metaKey:true,bubbles:true}));Studio.save()")
+  assert(await js("!!$('#restorePane')"))
+  await new Promise(resolve=>{
+   w.webContents.once('did-finish-load',resolve)
+   w.webContents.reload()
+  })
+  for(let i=0;i<100&&!await js("!!document.querySelector('#restorePane')");i++)await wait(50)
+  assert(await js("!!$('#restorePane')&&!!$('.tab.minimized')"))
+  await js("$('.tab.minimized').click()")
+  assert(await js("!$('#restorePane')&&!panes.get(s.active).hidden"))
+  console.log('PASS: direct swaps, drag-up layouts, Escape, minimize, restore, zoom, arrow input, wheel isolation, minimum size and PTY identity')
   app.quit()
  }catch(error){console.error(error);app.exit(1)}
 }))

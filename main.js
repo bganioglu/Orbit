@@ -133,6 +133,9 @@ handle('init',()=>{
  if(!state){
   const disk=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null
   state=disk?workspace(disk):initialWorkspace(local)
+  require('./usage.cjs').register({handle,local,folder:app.getPath('userData'),state:()=>state,confirmAction,
+   available:()=>!quitting&&!locked&&!sleeping&&w.isVisible(),
+   connected:(id,device,key)=>sessions.get(id)?.usageEndpoint===device+':'+key})
   hub=require('./hub')({folder:app.getPath('userData'),state:()=>state,local,confirmAction,handle,send,available:()=>!quitting&&!locked&&!sleeping})
   for(const r of Array.isArray(disk?.reopen)?disk.reopen:[]){
    if(matches(state,r,local))records.set(r.id,r)
@@ -172,6 +175,9 @@ function connect(r,resume,automatic,attempt=0){
  for(const k of ['CLAUDECODE','SSH_ASKPASS','SSH_ASKPASS_REQUIRE','NODE_OPTIONS','ELECTRON_RUN_AS_NODE'])delete env[k]
  const t=pty.spawn(exe,args,{cwd,cols,rows,env,name:'xterm-256color'})
  t.mode=mode
+ t.muxName=launch.muxName(p)
+ const meterKey=p.device+':'+require('./hub').endpoint(state,p.device,local)
+ if(!pin)t.usageEndpoint=meterKey
  if(!pin)r.started=true
  sessions.set(id,t)
  const started=Date.now()
@@ -182,7 +188,7 @@ function connect(r,resume,automatic,attempt=0){
   if(pin&&!connected){
    output=(output+data).slice(-4096)
    if(output.includes(marker)){
-    connected=true;output=''
+    connected=true;output='';t.usageEndpoint=meterKey
     r.started=true
     if(records.has(id))writeState()
     phase(id,{phase:'live',resume})
@@ -247,11 +253,51 @@ ipcMain.on('resize',(e,id,c,r)=>{
  try{sessions.get(id)?.resize(c,r)}catch{}
 })
 
+// Only query the same host and session as the connected terminal. The renderer
+// supplies a profile id and a boolean, never a host, session name or command.
+handle('tmuxMode',async(id,leave)=>{
+ if(!validId(id)||typeof leave!=='boolean'||sleeping||!w.isFocused()||state.active!==id)return null
+ const t=sessions.get(id)
+ if(!t?.muxName||!t.usageEndpoint)return null
+ const p=target(state,id,t.mode,local)
+ if(!p||launch.muxName(p)!==t.muxName||t.usageEndpoint!=='mac:'+require('./hub').endpoint(state,'mac',local))return null
+ if(!leave&&Date.now()<(t.nextModeCheck||0))return null
+ t.nextModeCheck=Date.now()+1800
+ const command=launch.muxCommand(t.muxName,leave,p.remote)
+ const launchInfo=p.remote?require('./hub').ssh(state,app.getPath('userData'),'mac',local):{exe:'tmux',args:command,cwd:app.getPath('home')}
+ if(p.remote)launchInfo.args.push(command)
+ const env={...process.env}
+ for(const key of ['SSH_ASKPASS','SSH_ASKPASS_REQUIRE','NODE_OPTIONS','ELECTRON_RUN_AS_NODE'])delete env[key]
+ if(!p.remote)env.PATH=[path.join(app.getPath('home'),'.local/bin'),'/opt/homebrew/bin','/usr/local/bin',env.PATH].join(':')
+ return new Promise(resolve=>{
+  const {exe,args,cwd}=launchInfo
+  const child=require('node:child_process').execFile(exe,args,{env,cwd,timeout:5000,windowsHide:true,maxBuffer:4096},(err,out)=>{
+   if(err||sessions.get(id)!==t||state.active!==id||locked||sleeping||quitting)return resolve(null)
+   resolve(out.trim()==='mode:copy-mode'?'copy':out.trim()==='mode:'?'live':null)
+  })
+  child.stdin?.on('error',()=>{})
+  child.stdin?.end()
+ })
+})
+handle('terminalMenu',(id,selected)=>{
+ if(!validId(id)||state.active!==id||!w.isFocused()||typeof selected!=='boolean')return
+ return new Promise(resolve=>{
+  Menu.buildFromTemplate([
+   {label:'Copy',enabled:selected,click:()=>resolve('copy')},
+   {label:'Paste',enabled:sessions.has(id),click:()=>resolve('paste')},
+   {type:'separator'},{label:'Select All',click:()=>resolve('all')},
+   ...(sessions.get(id)?.muxName?[{label:'Back to live terminal',click:()=>resolve('live')}]:[])
+  ]).popup({window:w,callback:()=>setImmediate(()=>resolve(null))})
+ })
+})
 handle('paste',async id=>{
  const t=sessions.get(id)
- if(!t||state.active!==id||state.paste==='off'||!w.isFocused())return
+ if(!t||state.active!==id||!w.isFocused())return {error:'Click inside the connected terminal and try again.'}
+ if(state.paste==='off')return {error:'Paste is disabled. Open Device settings and set Terminal paste to Ask every time.'}
+ if(busy)return {error:'Finish the open confirmation before pasting.'}
  const text=clipboard.readText()
- if(!pasteable(text))return
+ if(!text)return {error:'The clipboard has no plain text.'}
+ if(!pasteable(text))return {error:text.length>65536?'Paste up to 65,536 characters at a time.':'Remove control characters before pasting.'}
  const lines=text.split(/\r\n|\r|\n/).length
  const label=state.projects.find(p=>p.id===id).name
  if(await confirmAction('Paste into '+label+'?',lines+' line(s), '+text.length+' characters. Pasted commands may run immediately.','Paste')&&sessions.get(id)===t&&state.active===id&&state.paste!=='off')return text

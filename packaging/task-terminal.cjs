@@ -23,6 +23,7 @@ fs.writeFileSync(path.join(dir,'reminders.json'),JSON.stringify({preset:'simple'
 const launches=[],input=[],copies=[],requests=[]
 const handle=ipcMain.handle.bind(ipcMain)
 ipcMain.handle=(name,fn)=>handle(name,async(e,...args)=>{
+ if(name==='tmuxMode'||name==='usage')return null
  if(name==='agent'&&args[0].action!=='list'){requests.push(args[0].action);throw Error('Unexpected runner request')}
  return fn(e,...args)
 })

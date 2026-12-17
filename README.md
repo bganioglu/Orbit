@@ -165,20 +165,42 @@ Choose **Open terminal** and confirm the starting folder. Local shells work with
 
 | Action | Windows | macOS |
 | --- | --- | --- |
+| Copy selected terminal text | Ctrl+C or Ctrl+Shift+C | ⌘C |
+| Paste text and confirm | Ctrl+V, Ctrl+Shift+V or Shift+Insert | ⌘V |
 | Add a terminal | Ctrl+T | ⌘T |
 | Find a terminal by name, folder or device | Ctrl+K | ⌘K |
 | Switch to a numbered tab | Ctrl+1–9 | ⌘1–9 |
 | Focus the pane in a direction | Ctrl+Alt+Arrow | ⌘⌥Arrow |
+| Return from tmux copy mode | Ctrl+Shift+End | ⌘⇧End |
+| Minimize the focused pane | Ctrl+Shift+M | ⌘⇧M |
 | Zoom a pane or restore the split | Ctrl+Shift+Enter | ⌘⇧Enter |
 | Jump to the next terminal bell | Ctrl+Shift+J | ⌘⇧J |
 | Hide a tab when another profile exists | Ctrl+W | ⌘W |
 
-- **Split the workspace.** Add a second terminal and drag a tab onto the workspace. Hover over a layout, then drop on a highlighted tile. Seven layouts fit up to four terminals. The active pane has a tinted header. Drag where panes meet to resize them.
+- **Split the workspace.** Add a second terminal and drag a tab onto the workspace. Hover over a layout, then drop on a highlighted tile. Twelve layouts fit up to nine terminals. Larger grids appear as you add profiles. With more than four tabs, use the down arrow to find a terminal. The active pane has a tinted header. Drag where panes meet to resize them.
 - **Resize.** Drag the shared edge between terminals or the edge of the sidebar. Double-click to reset it. In the four-pane grid, hold Shift to resize both rows together.
-- **Rearrange.** Drag a pane header onto another pane to swap their positions. Drag tabs left or right to reorder them.
+- **Swap panes.** Drag a pane by its header and release over another pane. The highlighted pane trades places with it. Hold Alt (Option on Mac) to drag from inside the terminal instead. Drag tabs left or right to reorder them.
+- **Change the layout while dragging.** Move the pane up to the squares that appear in the tab strip. Hover over a layout and drop onto a tile. Press Escape to cancel.
+- **Minimize a terminal.** Click the minus in a pane header. The other panes expand, and the session keeps running. Click the tab marked with a minus to bring the pane back. If all panes are minimized, you can also click Restore in the center of the workspace.
 - **Focus a pane.** Double-click its header. Double-click again to return to the split.
 - **Keep sessions running.** Close the window and reopen it from the tray or menu bar. Use **Quit Orbit** to exit the app.
 - **Pick up later.** Keep the restore checkbox selected when launching a session. Orbit remembers the layout and retries dropped SSH connections. Ordinary shells start fresh after quitting. [See what survives a restart](docs/setup.md#what-gets-restored).
+
+- **Copy and paste.** Select text and copy, or right-click inside the terminal for Copy, Paste and Select All. If tmux or another application captures your mouse, hold Shift while selecting. With no selection, Ctrl+C still interrupts the command. Orbit confirms each paste and accepts plain text up to 65,536 characters. If paste is disabled, open Device settings and change Terminal paste to Ask every time.
+
+### When the arrow keys move a block
+
+Scrolling up or dragging inside a tmux terminal can put it in [copy mode](https://github.com/tmux/tmux/wiki/Getting-Started#copy-and-paste). The arrow keys move a cursor through history while the program continues running.
+
+Choose **Back to live** in the affected pane, right-click and select **Back to live terminal**, or use the shortcut above. If you can see tmux’s scrollback counter, the default **q** binding also exits copy mode. Hold **Shift** while selecting terminal text to bypass tmux mouse handling.
+
+Orbit checks the active Mac session’s mode after scrolling or rearranging panels. Remote checks use the existing pinned SSH destination and require noninteractive SSH authentication. Orbit reads only the mode. The recovery action exits copy mode in that session without typing into the running program or changing global tmux settings.
+
+### Usage meters
+
+Next to the running count, Claude and Codex show the percentage **used** in the first reported window for the active terminal’s computer. Click either meter to see other windows, reset times and Refresh. A dash means no current reading. Remote checks use the saved SSH pin and require Node.js. They work without installing the agent runner.
+
+Codex uses [App Server](https://developers.openai.com/codex/app-server/) with the signed-in CLI. For Claude subscriptions, click **Claude → Enable Claude meter** on the intended computer. Review the prompt before allowing Orbit to configure the [Claude Code status line](https://code.claude.com/docs/en/statusline). Start a fresh Claude session when convenient. After Claude reports usage, the meter updates on the next refresh. See [setup and privacy](docs/agents.md#provider-usage) for details.
 
 ## Sidebar reminders
 

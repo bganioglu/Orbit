@@ -15,6 +15,8 @@ const Studio=(()=>{
  const ico=n=>icon(n).outerHTML
  const btn=(a,text,n='',style='')=>'<button type="button" class="'+style+'" data-go="'+a+'">'+(n?ico(n):'')+esc(text)+'</button>'
  const row=(a,title,sub,n='circle',suffix='')=>'<button type="button" data-go="'+a+'" class="agRow"><b>'+ico(n)+'</b><span class="grow">'+esc(title)+'<small>'+esc(sub)+'</small></span>'+esc(suffix)+ico('chevron-right')+'</button>'
+ const trash=(action,label)=>'<button type="button" class="agTrash" data-go="'+esc(action)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+ico('trash-2')+'</button>'
+ const removable=(item,action,label)=>'<div class="agRemovable">'+item+trash(action,label)+'</div>'
  const field=(label,control)=>'<label class="agField">'+esc(label)+control+'</label>'
  const input=(id,value='',placeholder='')=>'<input id="ag-'+id+'" maxlength="300" value="'+esc(value)+'" placeholder="'+esc(placeholder)+'">'
  const area=(id,text,placeholder)=>'<textarea rows="3" id="ag-'+id+'" maxlength="4000" placeholder="'+esc(placeholder)+'">'+esc(text)+'</textarea>'
@@ -58,8 +60,14 @@ const Studio=(()=>{
   if(!tabs.length)tabs.push(projects[0].id)
   let slots=old.slots.filter(id=>tabs.includes(id))
   if(!slots.length)slots=[tabs[0]]
-  const layout=layouts[old.layout]?.length===slots.length+1?old.layout:[0,0,1,3,6][slots.length]
-  s={...s,projects,tabs,slots,layout,geometry:structuredClone(old.geometry||s.geometry),active:slots.includes(old.active)?old.active:slots[0]}
+  const layout=layouts[old.layout]?.length===slots.length+1?old.layout:PaneLayout.counts.indexOf(slots.length)
+  s={...s,projects,tabs,slots,layout,geometry:PaneLayout.preferences(old.geometry||s.geometry),active:slots.includes(old.active)?old.active:slots[0]}
+  minimized.clear()
+  if(Array.isArray(w.layout?.minimized))for(const entry of w.layout.minimized){
+   if(!Array.isArray(entry))continue
+   const [id,place]=entry
+   if(tabs.includes(id)&&(!slots.includes(id)||slots.length===1)&&Number.isInteger(place?.index)&&place.index>=0&&Number.isInteger(place.layout)&&place.index<PaneLayout.counts[place.layout])minimized.set(id,place)
+  }
   restore=null
   rail()
  }
@@ -68,7 +76,7 @@ const Studio=(()=>{
   const others=profiles.filter(p=>!w.projects.includes(p.id))
   profiles=s.projects.concat(others)
   w.projects=s.projects.map(p=>p.id)
-  w.layout=structuredClone({tabs:s.tabs,slots:s.slots,active:s.active,layout:s.layout,geometry:s.geometry})
+  w.layout=structuredClone({tabs:s.tabs,slots:s.slots,active:s.active,layout:s.layout,geometry:s.geometry,minimized:Array.from(minimized)})
   await Promise.all([api.save({...s,projects:profiles}),api.spaceSave(catalog)])
  }
  function rail(){
@@ -132,12 +140,12 @@ const Studio=(()=>{
   let matches=0
   for(const row of container.querySelectorAll('button.agRow')){
    const l=byId.get(row.dataset.go.slice(4))
-   if(!l){row.hidden=true;continue}
+   if(!l){row.parentElement.hidden=row.hidden=true;continue}
    const status=l.retry?'Reconnecting…':l.status
    const label=row.querySelector('.agLabel')
    if(label.textContent!==status)label.textContent=status
    label.classList.toggle('agAttention',needs(l))
-   row.hidden=(filter.status!=='All'&&bucket(l)!==filter.status)||!row.textContent.toLowerCase().includes(query)
+   row.parentElement.hidden=row.hidden=(filter.status!=='All'&&bucket(l)!==filter.status)||!row.textContent.toLowerCase().includes(query)
    if(!row.hidden)matches++
   }
   $('#agNoMatches').hidden=matches!==0
@@ -150,12 +158,12 @@ const Studio=(()=>{
   const tools=hasRuns&&activeLinks().length>1?'<div class="agFind">'+ico('search')+'<input type="search" id="ag-find" aria-label="Search runs" placeholder="Search runs" value="'+esc(filter.text)+'">'+menu('statusFilter',['All','Needs attention','Active','Finished'],filter.status)+'</div>':''
   const content=agents?activeLinks().map(l=>{
    const t=reminders.items.find(t=>t.id===l.task)
-   return '<button type="button" class="agRow" data-go="run:'+esc(l.id)+'"><b>'+ico('sparkles')+'</b><span class="grow">'+esc(t?.title||'Archived task')+'<small>'+esc(machines[l.device]+' · '+date(l.created))+'</small></span><span class="agLabel"></span>'+ico('chevron-right')+'</button>'
+   return removable('<button type="button" class="agRow" data-go="run:'+esc(l.id)+'"><b>'+ico('sparkles')+'</b><span class="grow">'+esc(t?.title||'Archived task')+'<small>'+esc(machines[l.device]+' · '+date(l.created))+'</small></span><span class="agLabel"></span>'+ico('chevron-right')+'</button>','forget:'+l.id,'Delete agent run')
   }):reminders.items.filter(belongs).sort((a,b)=>Number(a.done)-Number(b.done)).map(t=>{
    const session=linked(t.id)
-   if(session)return row('task:'+t.id,t.title,(t.done?'Completed · ':'')+cliName(session.assignment.mode)+' · '+machines[session.device],'terminal','Open terminal')
+   if(session)return removable(row('task:'+t.id,t.title,(t.done?'Completed · ':'')+cliName(session.assignment.mode)+' · '+machines[session.device],'terminal','Open terminal'),'deleteTask:'+t.id,'Delete task')
    const l=activeLinks().find(l=>l.task===t.id)
-   return row('task:'+t.id,t.title,t.done?'Completed':l?.status||[t.date,t.time].join(' ').trim()||'To do',t.done?'circle-check':'circle',t.done?'':l?'View':'Assign Agent')
+   return removable(row('task:'+t.id,t.title,t.done?'Completed':l?.status||[t.date,t.time].join(' ').trim()||'To do',t.done?'circle-check':'circle',t.done?'':l?'View':'Assign Agent'),'deleteTask:'+t.id,'Delete task')
   })
   page().innerHTML='<div class="agScroll"><div class="agPage"><div class="row"><h1 class="grow">'+name+'</h1>'+btn('preferences','Settings','settings-2')+btn('new','New task','plus','primary')+'</div>'+(hasRuns?tools+'<div id="agRuns">'+content.join('')+'<p id="agNoMatches" role="status" hidden>No matching runs.</p></div>':content.join('')||'<div class="agEmpty">'+ico(agents?'sparkles':'list-checks')+'<h3>'+(agents?'No agent runs yet':'Your list is clear')+'</h3><p>'+(agents?'Select a reminder and choose Assign Agent.':'Add a task to this workspace when you’re ready.')+'</p>'+btn(agents?'Tasks':'new',agents?'Choose task':'Add task','arrow-right')+'</div>')+'</div></div>'
   if(hasRuns){
@@ -177,7 +185,7 @@ const Studio=(()=>{
   const link=activeLinks().find(l=>l.task===id)
   if(link&&!(link.status==='Approved'&&!task.done))return showRun(link.id)
   selectedId=null;revision++;run=null;setView('Tasks')
-  page().innerHTML='<div class="agScroll"><div class="agPage">'+btn('Tasks','Tasks','arrow-left')+'<h1>'+esc(task.title)+'</h1><p>'+esc([task.date,task.time].join(' '))+'</p>'+btn('details','Reminder details','info')+'</div></div><div class="agActions">'+(!task.done?btn('assign','Assign Agent','sparkles','primary'):'')+'</div>'
+  page().innerHTML='<div class="agScroll"><div class="agPage">'+btn('Tasks','Tasks','arrow-left')+'<h1>'+esc(task.title)+'</h1><p>'+esc([task.date,task.time].join(' '))+'</p>'+'<div class="row">'+btn('details','Reminder details','info')+trash('deleteTask:'+task.id,'Delete task')+'</div>'+'</div></div><div class="agActions">'+(!task.done?btn('assign','Assign Agent','sparkles','primary'):'')+'</div>'
   if(assignNow&&!task.done)assignment()
  }
  const kinds=['Software','UI design','Android','iOS','Video','Research','Writing','Data','Game','Automation','General']
@@ -558,7 +566,7 @@ const Studio=(()=>{
   if(r.state==='Approved'&&r.remote&&r.files.length&&!r.merged&&!r.mergeRequested&&r.prState!=='CLOSED')actions+=primary(r.pr?'mergePR':'createPR',r.pr?'Merge PR':r.prHead?'Retry PR':'Create PR','git-pull-request')
   if(!(r.pending&&r.state==='Blocked')&&['Failed','Cancelled','Blocked'].includes(r.state)&&task&&!task.done)actions+=btn('assign','New run','plus')
   if(tab==='Chat'&&r.state!=='Missed start'&&!r.pending&&!r.exhausted&&!working&&!['Approved','Cancelled'].includes(r.state))actions=area('chat',drafts.get(r.id)||'','Instructions for the next revision…')+primary('message','Send','arrow-up')
-  return '<div class="agScroll"><div class="agPage"><div class="row"><span class="agStatus">'+esc(statusOf(r))+'</span><div class="grow"></div>'+btn('Agents','All runs','activity')+'</div><h1>'+esc(r.title)+'</h1><small>'+esc([r.kind,r.provider,r.level,r.requestLimit?(r.requests||0)+' of '+r.requestLimit+' requests':''].filter(Boolean).join('   ·   '))+'</small>'+
+  return '<div class="agScroll"><div class="agPage"><div class="row"><span class="agStatus">'+esc(statusOf(r))+'</span><div class="grow"></div>'+btn('Agents','All runs','activity')+trash('forget:'+r.id,'Delete agent run')+'</div><h1>'+esc(r.title)+'</h1><small>'+esc([r.kind,r.provider,r.level,r.requestLimit?(r.requests||0)+' of '+r.requestLimit+' requests':''].filter(Boolean).join('   ·   '))+'</small>'+
    '<nav>'+['Plan','Chat','Terminal','Review'].map(n=>btn('tab:'+n,n,'',n===tab?'chosen':'')).join('')+'</nav>'+content+'</div></div><div class="agActions">'+actions+'</div>'
  }
  function display(r,reset=false){
@@ -662,7 +670,10 @@ const Studio=(()=>{
    case 'details':return bindings.details(task)
    case 'run':return showRun(b)
    case 'preferences':return preferences()
-   case 'spaces':return popup('Workspaces',catalog.spaces.map(w=>row('switch:'+w.id,w.name,w.projects.length+' sessions',w===current()?'check':'layers-3')).join('')+btn('newspace','New workspace','plus')+btn('preferences','Workspace settings','settings'))
+   case 'spaces':return popup('Workspaces',catalog.spaces.map(w=>{
+     const entry=row('switch:'+w.id,w.name,w.projects.length+' sessions',w===current()?'check':'layers-3')
+     return w.id==='default'?entry:removable(entry,'deleteSpace:'+w.id,'Delete workspace')
+    }).join('')+btn('newspace','New workspace','plus')+btn('preferences','Workspace settings','settings'))
    case 'newspace':popup('New workspace',field('Name',input('name')),'make','Create');$('#ag-name').focus();return
    case 'make':{
     if(!val('name')||val('name').length>60||catalog.spaces.length>=64||profiles.length>=128)throw Error('Check workspace name or terminal limit')
@@ -728,7 +739,29 @@ const Studio=(()=>{
     return
    }
    case 'editor':await api.agent({action:'editor',id:run.id});return
-   case 'forget':if(await api.agent({action:a,id:run.id,rev:run.rev})){links=links.filter(l=>l.id!==run.id);showList('Agents')}return
+   case 'deleteTask':return bindings.deleteTask(b)
+   case 'forget':{
+    const id=b||run?.id,link=activeLinks().find(l=>l.id===id)
+    if(!link)return
+    if(await api.agent({action:a,id,rev:run?.id===id?run.rev:undefined})){
+     links=links.filter(l=>l.id!==id);drafts.delete(id)
+     showList('Agents')
+    }
+    return
+   }
+   case 'deleteSpace':{
+    const w=catalog.spaces.find(w=>w.id===b)
+    if(!w||w.id==='default')return
+    if(w===current())throw Error('Switch to another workspace before deleting this one.')
+    if(links.some(l=>l.space===b))throw Error('Delete the workspace’s agent runs first.')
+    if(!confirm('Delete “'+w.name+'” and its preferences? Terminals and tasks will move to the default workspace.'))return
+    const next=structuredClone(catalog)
+    next.spaces=next.spaces.filter(x=>x.id!==b)
+    const home=next.spaces.find(x=>x.id==='default')
+    home.projects.push(...w.projects);home.tasks.push(...w.tasks)
+    await api.spaceSave(next);catalog=next
+    return act('spaces')
+   }
    case 'prefs':{
     if(!val('name')||val('name').length>60)throw Error('Enter a name up to 60 characters.')
     const presets=presetsFromForm(),guidance=notesFromForm()
@@ -874,6 +907,6 @@ const Studio=(()=>{
   window.addEventListener('online',()=>{for(const l of links)if(l.retry)l.nextPoll=0;poll()})
   mount();setInterval(poll,3500)
  }
- return {init,linked,jump,brief,refreshTasks:()=>bindings.draw(),save:saveState,profile:lookup,bind:x=>bindings=x,todos,belongs,open,terminal,locate:id=>switchTo(catalog.spaces.find(w=>w.tasks.includes(id))?.id)}
+ return {toast,init,linked,jump,brief,refreshTasks:()=>bindings.draw(),save:saveState,profile:lookup,bind:x=>bindings=x,todos,belongs,open,terminal,locate:id=>switchTo(catalog.spaces.find(w=>w.tasks.includes(id))?.id)}
 })()
 

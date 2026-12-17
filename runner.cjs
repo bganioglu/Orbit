@@ -432,7 +432,7 @@ function request(base,q,launch=id=>spawnWorker(base,id)){
  const previous=['message','retry'].includes(action)?H.snapshot(r):null
  switch(action){
  case 'forget':{
-  allowed('Cancelled','Failed','Approved','Blocked')
+  allowed('Cancelled','Failed','Approved','Blocked','Ready for review')
   check(!db.prepare("SELECT id FROM runs WHERE json_extract(data,'$.after')=? AND json_extract(data,'$.state') IN ('Scheduled','Missed start')").get(id),'A scheduled task depends on this result')
   db.exec('BEGIN IMMEDIATE')
   try{

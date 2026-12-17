@@ -115,16 +115,22 @@ const geometry=require('./ui/layout')
 test('pane dimensions always fit all seven presets, including narrow windows',()=>{
  for(const width of [850,1024,1320,1920])for(const height of [570,768,940]){
   for(const side of [0,158,215,900]){
-   const w=width-(side?geometry.sidebar(width,side)+4:0)-8,h=height-86
+   const w=width-(side?geometry.sidebar(width,side):0),h=height-78
    for(let layout=0;layout<=6;layout++)for(const ratio of [0,0.25,0.5,0.75,1]){
     const {panes,handles}=geometry.compute(layout,w,h,{x:ratio,y:1-ratio,bottom:1-ratio})
     assert.equal(panes.length,[1,2,2,3,3,3,4][layout])
-    const boxes=[...panes,...handles.map(h=>h.track)]
-    assert.equal(boxes.reduce((a,b)=>a+b.width*b.height,0),w*h)
+    assert.equal(panes.reduce((a,b)=>a+b.width*b.height,0),w*h)
+    assert.equal(handles.length,panes.length-1)
+    for(const {vertical,track} of handles){
+     const edge=vertical?track.left+track.width/2:track.top+track.height/2
+     assert.equal(vertical?track.width:track.height,8)
+     assert(panes.some(p=>(vertical?p.left+p.width:p.top+p.height)===edge))
+     assert(panes.some(p=>(vertical?p.left:p.top)===edge))
+    }
     for(const p of panes){
      assert.ok(p.width>=268&&p.height>=166)
      assert.ok(p.left>=0&&p.top>=0&&p.left+p.width<=w&&p.top+p.height<=h)
-     for(const q of boxes)if(p!==q)assert.ok(p.left>=q.left+q.width||p.top>=q.top+q.height||q.left>=p.left+p.width||q.top>=p.top+p.height)
+     for(const q of panes)if(p!==q)assert.ok(p.left>=q.left+q.width||p.top>=q.top+q.height||q.left>=p.left+p.width||q.top>=p.top+p.height)
     }
    }
   }
@@ -177,4 +183,117 @@ test('weekday names can be customized, manual grouping wins, removal keeps tasks
  assert.equal(todos.groupFor(item,{groups}),'days-0')
  const clean=todos.validate({...todos.fresh(),items:[item]})
  assert.deepEqual(clean.items,[reminder])
+})
+test('saved SSH settings are opt-in, scoped to Orbit profiles and project no private state',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),saved=require('./saved-devices.cjs')
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'orbit-devices-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const current=path.join(dir,'Orbit Agents Alpha 8')
+ const write=(name,data)=>{
+  const folder=path.join(dir,name)
+  fs.mkdirSync(folder,{recursive:true})
+  fs.writeFileSync(path.join(folder,'workspace.json'),typeof data==='string'?data:JSON.stringify(data))
+ }
+ const blank=require('./security').initialWorkspace('pc')
+ const pair={hosts:{mac:base.host,pc:'user@pc.local'},keys:{mac:key+' comment',pc:key},reopen:[{token:'not-for-import'}]}
+ write('Orbit',pair)
+ write('Other app', {...pair,hosts:{mac:'user@another.local'}})
+ write('Orbit Agents Alpha 2','{')
+ write('Orbit Agents Alpha 3',{hosts:{mac:'malformed'},keys:{mac:key}})
+ write('Orbit Agents Alpha 4',{hosts:{mac:base.host},keys:{mac:'invalid'}})
+ write('Orbit Agents Alpha 8',{...pair,hosts:{mac:'user@self.local'}})
+ const expected={source:'Orbit',host:base.host,key,fingerprint:hostKey(key).fingerprint}
+ assert.deepEqual(await saved(dir,current,'pc',blank),[expected])
+ assert.deepEqual(await saved(dir,current,'mac',blank),[{...expected,host:'user@pc.local'}])
+ assert.deepEqual(await saved(dir,path.join(dir,'fixture'),'pc',blank),[])
+ assert.deepEqual(await saved(dir,path.join(dir,'other','Orbit'),'pc',blank),[])
+ assert.deepEqual(await saved(dir,current,'pc',{...blank,hosts:{mac:base.host}}),[])
+ assert.deepEqual(await saved(dir,current,'pc',{...blank,keys:{mac:key}}),[])
+ write('Orbit Agents Alpha 5',pair)
+ const alternate=key.slice(0,-1)+'E'
+ write('Orbit Agents Alpha 6',{...pair,keys:{mac:alternate}})
+ const candidates=await saved(dir,current,'pc',blank)
+ assert.equal(candidates.length,2)
+ assert.deepEqual(new Set(candidates.map(x=>x.key)),new Set([key,alternate]))
+ assert.equal(blank.hosts.mac,'')
+})
+test('task tabs retain only the validated association and use separate tmux identities',()=>{
+ const {initialWorkspace}=require('./security'),{target}=require('./recovery')
+ const state=initialWorkspace('mac')
+ state.hosts.mac=base.host;state.keys.mac=key
+ const child={...state.projects[0],id:'task-profile',claude:true,assignment:{task:'todo-one',source:'terminal',mode:'claude',extra:'discard'}}
+ state.projects.push(child)
+ const saved=workspace(JSON.parse(JSON.stringify(state)))
+ assert.deepEqual(saved.projects[1].assignment,{task:'todo-one',source:'terminal',mode:'claude'})
+ const ssh=id=>launch(target(saved,id,'codex','pc'),'pc')[1].at(-1)
+ assert.notEqual(ssh('terminal'),ssh(child.id))
+ assert.match(ssh(child.id),/tmux -u new-session/)
+ for(const assignment of [null,{...child.assignment,mode:'shell'},{...child.assignment,task:'a b'},{...child.assignment,source:child.id}]){
+  assert.throws(()=>workspace({...state,projects:[state.projects[0],{...child,assignment}]}))
+ }
+ assert.throws(()=>workspace({...state,projects:[...state.projects,{...child,id:'duplicate'}]}))
+})
+
+test('terminal worktrees branch at the committed revision, preserve dirty files and handle nested folders',t=>{
+ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process')
+ const {randomUUID}=require('node:crypto'),helper=require('./terminal-tree.cjs')
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'orbit-task-checkout-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const repo=path.join(dir,"test's repo"),nested=path.join(repo,'mobile'),storage=path.join(dir,'private trees')
+ fs.mkdirSync(nested,{recursive:true})
+ const file=path.join(nested,'app.txt')
+ const git=(cwd,...args)=>cp.execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true}).trim()
+ git(repo,'init','-q')
+ assert.throws(()=>helper.createTree(nested,randomUUID(),storage),/commit/)
+ fs.writeFileSync(file,'base')
+ git(repo,'add','.')
+ git(repo,'-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','-qm','base')
+ fs.writeFileSync(file,'preserve me')
+ const id=randomUUID()
+ const result=helper.createTree(nested,id,storage)
+ assert.equal(git(result.dir,'branch','--show-current'),'orbit/task-'+id)
+ assert.equal(git(result.dir,'rev-parse','HEAD'),git(repo,'rev-parse','HEAD'))
+ assert.equal(fs.readFileSync(path.join(result.dir,'app.txt'),'utf8'),'base')
+ assert.equal(fs.readFileSync(file,'utf8'),'preserve me')
+ assert.throws(()=>helper.createTree(nested,id,storage),/already exists/)
+ assert.throws(()=>helper.createTree(nested,'../invalid',storage),/Invalid/)
+ assert.throws(()=>helper.createTree(nested,randomUUID(),path.join(repo,'trees')),/outside/)
+ const cmd=helper.command()
+ assert(!cmd.mac.includes(repo)&&!cmd.windows.includes(repo))
+ new Function(cmd.windows.slice('node.exe -e "'.length,-1))
+})
+test('task worktree IPC binds to the saved folder, requires approval and ignores renderer paths',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process')
+ const folder=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'orbit-terminal-tree-'))
+ const state=require('./security').initialWorkspace('pc')
+ const dir=state.projects[0].dir=path.join(folder,'example')
+ const home=path.join(folder,'account')
+ fs.mkdirSync(dir);fs.mkdirSync(home)
+ const env={...process.env,HOME:home,USERPROFILE:home}
+ assert.equal(cp.execFileSync(process.execPath,['-p','require("os").homedir()'],{env,encoding:'utf8'}).trim(),home)
+ const git=(...args)=>cp.execFileSync('git',args,{cwd:dir,windowsHide:true,encoding:'utf8'}).trim()
+ git('init','-q')
+ git('-c','user.name=Orbit','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','--allow-empty','-qm','fixture')
+ const data=require('./ui/todo-model').fresh()
+ data.items=[{id:'work',title:'Example',done:false,date:'',time:'',group:''}]
+ fs.writeFileSync(path.join(folder,'reminders.json'),JSON.stringify(data))
+ let approve=false
+ const handlers={},db=require('./hub')({folder,state:()=>state,local:'pc',available:()=>false,handle:(key,fn)=>handlers[key]=fn,confirmAction:async()=>approve})
+ t.after(()=>{db.close();fs.rmSync(folder,{recursive:true,force:true,maxRetries:3})})
+ const q={action:'terminalTree',project:'terminal',task:'work',dir:'ignored',branch:'ignored'}
+ await assert.rejects(handlers.agent({...q,project:'invalid'}))
+ await assert.rejects(handlers.agent({...q,task:'other'}))
+ assert.equal(await handlers.agent(q),null)
+ assert.equal(git('worktree','list','--porcelain').split('worktree ').length,2)
+ approve=true
+ const prior={HOME:process.env.HOME,USERPROFILE:process.env.USERPROFILE}
+ try{
+  process.env.HOME=process.env.USERPROFILE=home
+  const result=await handlers.agent(q)
+  assert(result.dir.startsWith(fs.realpathSync(home)+path.sep))
+  assert.match(result.branch,/^orbit\/task-[a-f0-9-]+$/)
+  assert.equal(git('worktree','list','--porcelain').split('worktree ').length,3)
+ }finally{
+  for(const [key,value] of Object.entries(prior))if(value===undefined)delete process.env[key];else process.env[key]=value
+ }
 })

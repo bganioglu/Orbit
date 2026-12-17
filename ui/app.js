@@ -20,9 +20,10 @@ const layouts=[
 const machines={mac:'Mac',pc:'Windows PC'},live=new Map(),panes=new Map()
 let controls,s,local,drag,preview,moving,restore
 const profile=id=>s.projects.find(p=>p.id===id),pic=p=>icon(icons[p.art],colors[p.art])
-const save=()=>api.save(s).catch(e=>alert(e.message))
+const save=()=>Studio.save().catch(e=>alert(e.message))
 const dot=id=>el('span','dot '+(controls.ringing(id)||live.get(id)?.pending||live.get(id)?.unread?'attention':live.get(id)?.running?'':'off'))
 function select(id){
+ Studio.terminal()
  if(!s.tabs.includes(id))s.tabs.push(id)
  if(!s.slots.includes(id))s.slots[s.slots.indexOf(s.active)]=id
  s.active=id;render()
@@ -50,7 +51,7 @@ function show(id,idx){
  moving=id;preview=idx;$('#picker').hidden=false
  const row=$('#presets');row.replaceChildren()
  layouts.forEach(([title,...areas],i)=>{
-  const b=button('',title,()=>show(id,i));b.disabled=areas.length>s.projects.length
+  const b=button('',title,()=>show(id,i));b.removeAttribute('title');b.disabled=areas.length>s.projects.length
   b.onpointerenter=()=>{if(drag?.started&&!b.disabled){drag.chosen=true;targets(i)}}
   for(const a of areas){const box=el('b');box.style.gridArea=a;b.append(box)}
   row.append(b)
@@ -58,12 +59,18 @@ function show(id,idx){
  targets(idx)
 }
 function targets(i){
- preview=i;[...$('#presets').children].forEach((b,j)=>b.classList.toggle('on',j===i))
+ preview=i
+ Array.from($('#presets').children).forEach((b,j)=>{
+  b.classList.toggle('on',j===i)
+  b.setAttribute('aria-pressed',String(j===i))
+ })
  const area=$('#targets');area.replaceChildren()
  const ids=fill(layouts[i].length-1)
  layouts[i].slice(1).forEach((a,k)=>{
-  const b=button('plus','Place here',()=>place(k),'Place '+profile(moving).name+' here')
-  b.style.gridArea=a;b.dataset.index=k;b.append(el('small','',profile(ids[k]).name));area.append(b)
+  const label=profile(moving).name+' · '+layouts[i][0]+', position '+(k+1)+' · '+profile(ids[k]).name
+  const b=button('',label,()=>place(k))
+  b.removeAttribute('title')
+  b.style.gridArea=a;b.dataset.index=k;area.append(b)
  })
 }
 function draggable(node,id){
@@ -124,7 +131,7 @@ function nav(){
  tabs.style.flexBasis=(s.tabs.length*177-3)+'px'
  for(const id of s.tabs){
  const p=profile(id),tab=el('div','tab'+(s.active===id?' on':''))
- tab.append(pic(p),el('span','name',p.name))
+ tab.append(pic(p),el('span','name',p.name));tab.title=p.name
  if(controls.ringing(id)||live.get(id)?.running||live.get(id)?.pending)tab.append(dot(id))
  if(s.projects.length>1)tab.append(button('x','Hide tab • keep session',()=>closeTab(id)))
  tab.onclick=()=>select(id);draggable(tab,id);tabs.append(tab)
@@ -142,7 +149,7 @@ function nav(){
  const n=[...live.values()].filter(x=>x.running).length
  const waiting=[...live.values()].filter(x=>x.pending).length
  $('#status').replaceChildren(icon('terminal'),document.createTextNode(n+' running'+(waiting?'  ·  '+waiting+' pending':'')))
- $('#hint').textContent=s.projects.length===1?'Add a terminal to use split view':s.layout?'Drag headers to swap · Double-click dividers to reset':'Drag a tab into the workspace to split'
+ $('#hint').textContent=s.projects.length===1?'Add a terminal to use split view':s.layout?'Drag headers to swap · Drag edges to resize':'Drag a tab into the workspace to split'
  $('aside').hidden=s.collapsed
 }
 function render(){
@@ -168,12 +175,13 @@ function render(){
  node.classList.toggle('focus',s.slots.length>1&&id===s.active)
  const bar=el('div','bar')
  controls.bindBar(bar,id)
- if(s.layout)bar.append(icon('grip-vertical'))
+ if(s.layout)bar.append(icon('grip-vertical','var(--grip, #818181)'))
  const title=el('span','pane-title',p.name)
  title.title=p.name+' · '+(p.dir||'~')
  bar.append(pic(p),title,el('span','path folder',' /  '+(p.dir||'~')),el('div','grow'))
  if(t?.pending)bar.append(el('span','path',t.until?'Reconnecting…':'Needs attention'))
  if(t?.connecting)bar.append(el('span','path','Connecting…'))
+ if(p.assignment)bar.append(button('clipboard-list','Review task brief',()=>Studio.brief(p)))
  if(t?.running)bar.append(button('square','Stop session',()=>{if(confirm(p.device==='mac'&&(p.persist||(p.device!==local&&s.autoMux))?'Disconnect and turn off retries? A tmux session can continue on the Mac.':'End this terminal connection?'))api.stop(id)}))
  bar.append(button('settings-2','Edit terminal',()=>edit(p)),button(s.layout?'maximize-2':'columns-2',s.layout?'Focus terminal':'Split view',()=>focusPane(id)))
  bar.ondblclick=e=>{if(!e.target.closest('button'))focusPane(id)}
@@ -197,16 +205,20 @@ function render(){
  const box=el('div','launch'),badge=el('div','badge'),choices=el('div','choices')
  badge.style.color=colors[p.art];badge.append(pic(p))
  const remote=p.device!==local
- const first=button('terminal','Open terminal',()=>start(p,'shell'),'Open terminal');first.className='primary'
- choices.append(first)
- if(p.claude)choices.append(button('square-terminal','Launch Claude Code',()=>start(p,'claude'),'Claude Code'))
+ const modes=p.assignment?[p.assignment.mode]:['shell','codex',...(p.claude?['claude']:[])]
+ for(const mode of modes){
+  const [glyph,label]={shell:['terminal','Open terminal'],codex:['box','Codex'],claude:['square-terminal','Claude Code']}[mode]
+  const launch=button(glyph,mode==='shell'?label:'Launch '+label,()=>start(p,mode),label)
+  if(!choices.children.length)launch.className='primary'
+  choices.append(launch)
+ }
  const editBtn=button('sliders-horizontal','Configure terminal',()=>edit(p),'Configure terminal');editBtn.className='edit'
  box.append(badge,el('h1','',p.name),el('div','subtitle',machines[p.device]+'  ·  '+(remote?s.hosts[p.device]||'Set up SSH to connect':'Local terminal')),choices,editBtn)
  node.append(box)
  }
  })
  controls.layout()
- save();requestAnimationFrame(()=>{s.slots.forEach(fit);if(!document.querySelector('dialog[open]')&&!document.activeElement.closest('#todo'))live.get(s.active)?.term.focus()
+ save();requestAnimationFrame(()=>{s.slots.forEach(fit);if($('#agents').hidden&&!document.querySelector('dialog[open]')&&!document.activeElement.closest('#todo'))live.get(s.active)?.term.focus()
  const tab=$('.tab.on'),strip=$('#tabs')
  if(tab){
  const box=tab.getBoundingClientRect(),rail=strip.getBoundingClientRect()
@@ -226,7 +238,7 @@ async function start(p,mode,restoreInfo){
  if(live.get(id)?.running||live.get(id)?.pending)return
  if(p.device!==local&&(!s.hosts[p.device]||!s.keys[p.device]))return settings()
  dispose(id)
- const term=new Terminal({fontFamily:'Source Code Pro, monospace',fontSize:14,fontWeight:400,lineHeight:1.35,scrollback:10000,cursorBlink:true,theme:{background:'#1b1b1b',foreground:'#dedede',cursor:'#efefef',selectionBackground:'#484848'}})
+ const term=new Terminal({fontFamily:'Source Code Pro, monospace',fontSize:14,fontWeight:400,lineHeight:1.35,scrollback:10000,cursorBlink:true,theme:{background:'#191919',foreground:'#dedede',cursor:'#efefef',selectionBackground:'#484848'}})
  const addon=new FitAddon.FitAddon();term.loadAddon(addon)
  const t={term,mode,fit:addon,screen:el('div','screen'),running:true}
  live.set(id,t)
@@ -236,7 +248,7 @@ async function start(p,mode,restoreInfo){
  render();term.open(t.screen)
  t.observer=new ResizeObserver(()=>fit(id));t.observer.observe(t.screen)
  term.onBell(()=>controls.bell(id))
- fit(id);if(id===s.active&&!document.activeElement.closest('#todo')&&!document.querySelector('dialog[open]'))term.focus()
+ fit(id);if($('#agents').hidden&&id===s.active&&!document.activeElement.closest('#todo')&&!document.querySelector('dialog[open]'))term.focus()
  term.parser.registerOscHandler(52,()=>true)
  term.onData(str=>api.input(id,str));term.onResize(({cols,rows})=>api.resize(id,cols,rows))
  term.attachCustomKeyEventHandler(e=>{
@@ -255,8 +267,9 @@ async function start(p,mode,restoreInfo){
  return
  }
  const error=await api.start(id,mode,term.cols,term.rows).catch(e=>e.message)
- if(error==='Launch cancelled.'){dispose(id);render();return}
- if(error){t.running=false;t.message='Launch failed';term.writeln(error);render()}
+ if(error==='Launch cancelled.'){dispose(id);render();return false}
+ if(error){t.running=false;t.message='Launch failed';term.writeln(error);render();return null}
+ return true
 }
 api.data((id,str)=>{const t=live.get(id);if(!t)return;t.term.write(str);if(!s.slots.includes(id)&&!t.unread){t.unread=true;nav()}})
 api.phase((id,value)=>{
@@ -287,13 +300,13 @@ setInterval(()=>{
 },500)
 const modal=$('dialog')
 function form(title,html,submit){
- $('h3').textContent=title;$('#fields').innerHTML=html;$('#remove').hidden=true
+ modal.querySelector('h3').textContent=title;$('#fields').innerHTML=html;$('#remove').hidden=true
  $('form').onsubmit=e=>{e.preventDefault();if(submit()!==false){modal.close();render()}}
  modal.showModal()
 }
 function settings(){
  const other=local==='pc'?'mac':'pc'
- form('Device settings','<label>'+machines[other]+' SSH destination</label><input id="host" autocomplete="off" placeholder="username@hostname"><label>ED25519 public host key</label><input id="pin" autocomplete="off" spellcheck="false" placeholder="ssh-ed25519 AAAA…"><p>Copy the public host key directly from the other computer. Only public-key login is supported. Never paste a private key here.</p><label><input type="checkbox" id="restore"> Restore approved sessions and reconnect</label><label><input type="checkbox" id="mux"> Use tmux on remote Macs when available</label><p>Disabling restore forgets saved launches. Running terminals stay open.</p><label>Terminal paste</label><select id="paste"><option value="confirm">Ask every time</option><option value="off">Disabled</option></select>',()=>{
+ form('Device settings','<div id="savedDevices" hidden></div><label for="host">'+machines[other]+' SSH destination</label><input id="host" autocomplete="off" placeholder="username@hostname"><label for="pin">ED25519 public host key</label><input id="pin" autocomplete="off" spellcheck="false" placeholder="ssh-ed25519 AAAA…"><p id="pinHelp">Copy the public host key from the other computer. Never paste a private key.</p><label><input type="checkbox" id="restore"> Restore approved sessions and reconnect</label><label><input type="checkbox" id="mux"> Use tmux on remote Macs when available</label><p>Disabling restore forgets saved launches. Running terminals stay open.</p><label>Terminal paste</label><select id="paste"><option value="confirm">Ask every time</option><option value="off">Disabled</option></select>',()=>{
  const h=$('#host').value.trim(),key=$('#pin').value.trim().split(/ +/).slice(0,2).join(' ')
  if(h||key){
  if(h.length>256||!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}@[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(h)){alert('Enter username@hostname or username@IPv4.');return false}
@@ -302,17 +315,47 @@ function settings(){
  s.restore=$('#restore').checked;s.autoMux=$('#mux').checked;s.hosts[other]=h;s.keys[other]=key;s.paste=$('#paste').value
  })
  $('#restore').checked=s.restore;$('#mux').checked=s.autoMux;$('#host').value=s.hosts[other];$('#pin').value=s.keys[other];$('#paste').value=s.paste
+ if(!s.hosts[other]&&!s.keys[other])offerSavedDevices().catch(()=>{}) // Manual setup remains available.
+}
+async function offerSavedDevices(){
+ const box=$('#savedDevices'),host=$('#host'),pin=$('#pin'),help=$('#pinHelp')
+ const original=help.textContent
+ const dismiss=()=>{box.hidden=true;help.textContent=original}
+ host.oninput=pin.oninput=dismiss
+ const choices=await api.savedDevices()
+ if(!choices.length||!modal.open||!box.isConnected||host.value||pin.value)return
+ function fill(choice){
+  host.value=choice.host
+  pin.value=choice.key
+  box.hidden=true
+  help.textContent='From '+choice.source+' · Check the fingerprint before saving. '+choice.fingerprint
+ }
+ if(choices.length===1){
+  const choice=choices[0]
+  const reuse=button('monitor','Use saved connection from '+choice.source,()=>fill(choice),'Use saved connection · '+choice.host)
+  box.append(reuse)
+ }else{
+  const menu=el('select')
+  menu.setAttribute('aria-label','Use saved connection')
+  menu.add(new Option('Use saved connection…',''))
+  choices.forEach(({host,source},i)=>menu.add(new Option(host+' · '+source,String(i))))
+  menu.onchange=()=>{if(menu.value)fill(choices[Number(menu.value)])}
+  box.append(menu)
+ }
+ box.hidden=false
 }
 function edit(p){
  const id=p?.id||crypto.randomUUID(),running=live.get(id)?.running
- form(p?'Edit terminal':'New terminal','<label>Name</label><input required maxlength="32" id="name"><label>Device</label><select id="device"><option value="mac">Mac</option><option value="pc">Windows PC</option></select><label>Project folder</label><div class="row"><input id="dir" placeholder="Home folder"><button type="button" id="browse">Browse</button></div><label><input type="checkbox" id="claude"> Show Claude Code shortcut</label><label id="tm"><input id="persist" type="checkbox"> Require tmux with a shared profile name</label><p>'+(running?'Changes apply on the next launch.':'For remote projects, enter the path on that computer.')+'</p>',()=>{
+ form(p?'Edit terminal':'New terminal','<label>Name</label><input required maxlength="64" id="name"><label>Device</label><select id="device"><option value="mac">Mac</option><option value="pc">Windows PC</option></select><label>Project folder</label><div class="row"><input id="dir" placeholder="Home folder"><button type="button" id="browse">Browse</button></div><label><input type="checkbox" id="claude"> Show Claude Code shortcut</label><label id="tm"><input id="persist" type="checkbox"> Require tmux with a shared profile name</label><p>'+(running?'Changes apply on the next launch.':'For remote projects, enter the path on that computer.')+'</p>',()=>{
  const data={id,name:$('#name').value.trim(),device:$('#device').value,dir:$('#dir').value.trim(),claude:$('#claude').checked,persist:$('#persist').checked,art:p?.art??4}
  if(!data.name)return false
+ if(p?.assignment?.mode==='claude')data.claude=true
  if(p)Object.assign(p,data);else{s.projects.push(data);select(id)}
  })
  let n=2
  while(s.projects.some(x=>x.name==='Terminal '+n))n++
  $('#claude').checked=!!p?.claude
+ if(p?.assignment?.mode==='claude')$('#claude').disabled=true
  $('#name').value=p?.name||'Terminal '+n;if(!p)$('#name').select();$('#device').value=p?.device||local;$('#dir').value=p?.dir||'';$('#persist').checked=!!p?.persist
  const sync=()=>{$('#browse').hidden=$('#device').value!==local;$('#tm').hidden=$('#device').value!=='mac'}
  $('#device').onchange=()=>{$('#dir').value='';sync()};sync()
@@ -322,7 +365,7 @@ function edit(p){
  if(!confirm('Delete this terminal profile? Files will stay on disk.'))return
  modal.close();s.projects=s.projects.filter(x=>x!==p);dispose(id)
  if(s.tabs.length===1&&s.tabs[0]===id)s.tabs.push(s.projects[0].id)
- closeTab(id);panes.get(id)?.sizeWatcher.disconnect();panes.get(id)?.remove();panes.delete(id)
+ closeTab(id);Studio.refreshTasks();panes.get(id)?.sizeWatcher.disconnect();panes.get(id)?.remove();panes.delete(id)
  }
 }
 $('#cancel').onclick=()=>modal.close()
@@ -331,7 +374,7 @@ $('#devices').onclick=settings
 $('#side').onclick=()=>{s.collapsed=!s.collapsed;render()}
 $('#layout').onclick=()=>$('#picker').hidden?show(s.active,s.layout):hide()
 document.addEventListener('keydown',e=>{
- if(!s||document.querySelector('dialog[open]')||e.target.closest?.('#todo'))return
+ if(!s||!$('#agents').hidden||document.querySelector('dialog[open]')||e.target.closest?.('#todo'))return
  if(controls.shortcuts(e)){e.preventDefault();e.stopPropagation();return}
  if(e.key==='Escape'&&(drag||!$('#picker').hidden)){hide();e.stopPropagation();return}
  if(!(local==='mac'?e.metaKey:e.ctrlKey))return
@@ -377,10 +420,10 @@ function switcher(){
 $('#switcher').onclick=switcher
 $('#dismiss').onclick=()=>finder.close()
 api.init().then(async({state,local:device,reopen})=>{
- local=device;document.body.className=device;s=state;controls=workspaceControls()
- setupTodos()
+ local=device;document.body.className=device;s=state;await Studio.init();controls=workspaceControls()
+ await setupTodos()
  await Promise.all([400,700].map(weight=>document.fonts.load(weight+' 14px "Source Code Pro"')));render()
- for(const item of reopen)await start(profile(item.id),item.mode,item)
+ for(const item of reopen)await start(Studio.profile(item.id),item.mode,item)
  render()
  await api.ready()
 }).catch(e=>alert('Cannot load workspace. '+e.message))

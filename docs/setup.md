@@ -106,6 +106,12 @@ If the file is missing, check that the SSH server has been enabled and initializ
 
 ### 4. Open the remote terminal
 
+**Returning after an update?** Orbit stores the destination and pinned public host key in your local profile. Compatible updates using that profile keep both settings. A separate preview, a different OS user or a custom data folder can start empty.
+
+When both fields are empty, **Device settings → Use saved connection** offers valid pairs from other standard Orbit profiles on this computer. Choose the saved destination, compare the fingerprint with the remote computer and click **Save**. If it has changed, cancel and verify the change with the computer owner. This copies only the destination and public host key. No private keys, terminal sessions or launch permissions transfer. Custom data folders remain isolated.
+
+For first-time setup, follow these steps.
+
 1. In Orbit, open **Device settings**. Enter a destination such as `user@computer.local` or `user@IPv4-address`. Omit the `ssh` prefix.
 2. Paste the entire public host key line beginning with `ssh-ed25519` and save.
 3. Choose **+**, select the remote device and leave the folder blank for the first test. Save and click **Open terminal**.

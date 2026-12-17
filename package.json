@@ -1,10 +1,16 @@
 {
   "name": "orbit",
-  "version": "1.5.1",
+  "version": "1.6.0-alpha.8",
   "description": "A simple tabbed terminal for Windows and macOS with split panes and optional SSH.",
   "main": "main.js",
   "scripts": {
-    "test": "node --test test.cjs",
+    "test": "node --test test.cjs agent.test.cjs git-ops.test.cjs workflows.test.cjs continuity.test.cjs benchmarks.test.cjs",
+    "test:packaged": "node packaging/verify.cjs",
+    "test:continuity": "electron packaging/agent-flow.cjs --continuity",
+    "test:preview": "electron packaging/preview.cjs",
+    "test:activity": "electron packaging/activity.cjs",
+    "test:recovery": "node packaging/recovery-flow.cjs",
+    "test:agents-ui": "electron packaging/agent-flow.cjs",
     "start": "electron .",
     "package": "node package.mjs",
     "postinstall": "node node_modules/electron/install.js",

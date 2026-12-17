@@ -4,7 +4,7 @@ aside #list{min-height:92px;flex:0 1 auto;max-height:42%;overflow:auto;scrollbar
 #list .group{margin-top:17px}
 #list .item{padding-block:8px}
 #devices{margin-top:7px}
-#todo{flex:1 1 155px;min-height:142px;display:flex;flex-direction:column;margin:17px 3px 0;padding-top:12px;border-top:1px solid #2d2d2d;min-width:0}
+#todo{flex:1 1 155px;min-height:142px;display:flex;flex-direction:column;margin:17px 3px 0;padding-top:12px;min-width:0}
 .todo-head{display:flex;align-items:center;padding:0 1px 8px 5px;flex:none}
 .todo-head h2{font-size:23px;letter-spacing:-.95px;margin:0;flex:1;font-weight:650}
 .todo-head button{padding:6px}

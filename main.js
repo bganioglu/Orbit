@@ -7,6 +7,12 @@ const entry=path.join(__dirname,'ui/index.html')
 const url=require('url').pathToFileURL(entry).href
 let w,tray,quitting=false,locked=false,epoch=0,state,busy=false
 function show(){if(!locked&&w){if(w.isMinimized())w.restore();w.show();w.focus()}}
+// Alpha builds must never take over the stable installation's profile.
+if(require('./package.json').version.includes('-alpha')&&!app.commandLine.hasSwitch('user-data-dir')&&path.resolve(app.getPath('userData')).toLowerCase()===path.resolve(app.getPath('appData'),app.name).toLowerCase()){
+ const alpha=path.join(app.getPath('appData'),'Orbit Agents Alpha')
+ fs.mkdirSync(alpha,{recursive:true})
+ app.setPath('userData',alpha)
+}
 const file=path.join(app.getPath('userData'),'workspace.json')
 const icon=path.join(__dirname,'orbit.png')
 if(!app.requestSingleInstanceLock()) app.quit()
@@ -122,10 +128,12 @@ function attempt(id){
  clearRetry(id)
  try{connect(r,r.started===true,true,count)}catch(e){pause(id,e.message)}
 }
+let hub
 handle('init',()=>{
  if(!state){
   const disk=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null
   state=disk?workspace(disk):initialWorkspace(local)
+  hub=require('./hub')({folder:app.getPath('userData'),state:()=>state,local,confirmAction,handle,send,available:()=>!quitting&&!locked&&!sleeping})
   for(const r of Array.isArray(disk?.reopen)?disk.reopen:[]){
    if(matches(state,r,local))records.set(r.id,r)
   }
@@ -134,6 +142,7 @@ handle('init',()=>{
  for(const [id,t] of sessions)if(!records.has(id))reopen.push({id,mode:t.mode,running:true})
  return {state,local,reopen}
 })
+handle('savedDevices',()=>require('./saved-devices.cjs')(app.getPath('appData'),app.getPath('userData'),local,state))
 handle('ready',()=>wake())
 handle('save',v=>{
  const next=workspace(v)
@@ -196,17 +205,17 @@ function connect(r,resume,automatic,attempt=0){
 }
 async function authorize(id,mode,cols,rows,retry=false){
  try{
- check(validId(id)&&size(cols,rows)&&['shell','claude'].includes(mode),'Invalid terminal request')
+ check(validId(id)&&size(cols,rows)&&['shell','claude','codex'].includes(mode),'Invalid terminal request')
  const p=target(state,id,mode,local)
  check(p&&state.slots.includes(id)&&!sessions.has(id),'Choose an available terminal.')
  const old=records.get(id)
  if(retry)check(matches(state,old,local)&&old.mode===mode,'No session to restore.')
  const r=retry?old:plan(p)
- const action=mode==='shell'?'Shell':'Claude Code'
+ const action=mode==='shell'?'Shell':mode==='codex'?'Codex':'Claude Code'
  const detail=[p.remote?p.host:'This computer',action,p.dir||'Home folder',
  p.persist&&p.device==='mac'?'Reattach to the named tmux session if available.':p.autoMux?'Uses tmux if installed on the Mac.':'',
  p.remote?'Verify this fingerprint on the other computer.\n'+hostKey(p.key).fingerprint:'',
- state.restore?(mode==='shell'?'Restores a live tmux session or opens a fresh shell in this folder.':'Restores a live tmux session or resumes this conversation by ID.'):''].filter(Boolean).join('\n')
+ state.restore?(mode!=='claude'?'Restores a live tmux session or opens a fresh shell in this folder.':'Restores a live tmux session or resumes this conversation by ID.'):''].filter(Boolean).join('\n')
  const choice={}
  if(!await confirmAction(p.remote?'Connect to remote terminal?':'Start local terminal?',detail,p.remote?'Connect':'Start',state.restore?choice:null))return 'Launch cancelled.'
  check(state.slots.includes(id)&&!sessions.has(id),'Terminal changed. Try again.')

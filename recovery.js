@@ -3,7 +3,7 @@ const {createHash,randomUUID}=require('node:crypto')
 const {validId}=require('./security')
 function target(state,id,mode,local){
  const p=state.projects.find(x=>x.id===id)
- if(!p||!['shell','claude'].includes(mode)||(mode==='claude'&&!p.claude))return
+ if(!p||!['shell','claude','codex'].includes(mode)||(mode==='claude'&&!p.claude))return
  const remote=p.device!==local
  const host=remote?state.hosts[p.device]:'',key=remote?state.keys[p.device]:''
  if(remote&&(!host||!key))return

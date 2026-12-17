@@ -5,12 +5,17 @@ const fs = require('node:fs')
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
 const {check,destination,hostKey}=require('./security')
 const system=path.join(process.env.SystemRoot||'C:\\Windows','System32')
+// The Windows Store desktop bundle lacks the standalone CLI daemon package.
+function codexArgs(binary){
+  return /[\\/]WindowsApps[\\/]OpenAI\.Codex_[^\\/]+[\\/]app[\\/]resources[\\/]codex\.exe$/i.test(binary)?['--no-daemon']:[]
+}
 function launch(p, local, home=os.homedir(), dataDir){
-  check(['shell','claude'].includes(p.mode)&&['pc','mac'].includes(p.device),'Invalid launch request')
+  check(['shell','claude','codex'].includes(p.mode)&&['pc','mac'].includes(p.device),'Invalid launch request')
   const {uuid}=require('./recovery')
   check(!p.token||uuid(p.token),'Invalid session token')
   const flags=p.mode==='claude'&&p.token?[p.resume?'--resume':'--session-id',p.token]:[]
-  const claude=['claude',...flags].join(' ')
+  const tool=p.mode==='codex'?'codex':'claude'
+  const claude=tool==='codex'?tool:['claude',...flags].join(' ')
   const cwd=p.dir?.trim() || '~'
   if(/[\x00-\x1f]/.test(cwd)) throw Error('Invalid folder')
   if(p.device===local){
@@ -21,10 +26,10 @@ function launch(p, local, home=os.homedir(), dataDir){
       return ['tmux',['-u','new-session','-A','-s','orbit-'+p.id,...(p.mode==='shell'?[]:[claude])],dir]
     }
     if(p.mode==='shell')return [win?path.join(system,'WindowsPowerShell','v1.0','powershell.exe'):'/bin/zsh',win?['-NoLogo','-NoProfile']:['-l'],dir]
-    const exe=path.join(home,'.local','bin',win?'claude.exe':'claude')
-    const binary=[exe,...(win?[]:['/opt/homebrew/bin/claude','/usr/local/bin/claude'])].find(f=>fs.existsSync(f))
-    check(binary,'Install Claude Code in ~/.local/bin or use Shell.')
-    return [binary,flags,dir]
+    const exe=path.join(home,'.local','bin',win?tool+'.exe':tool)
+    const binary=[exe,require('./provider.cjs').executable(tool),...(win?[]:['/opt/homebrew/bin/'+tool,'/usr/local/bin/'+tool]),...(process.env.PATH||'').split(path.delimiter).filter(d=>path.isAbsolute(d)).map(d=>path.join(d,tool+(win?'.exe':'')))].find(f=>f&&fs.existsSync(f))
+    check(binary,'Install '+tool+' on your PATH or use Shell.')
+    return [binary,tool==='codex'?codexArgs(binary):flags,dir]
   }
   const target=p.host
   const hostname=destination(target)
@@ -59,3 +64,4 @@ function launch(p, local, home=os.homedir(), dataDir){
   return [win?path.join(system,'OpenSSH','ssh.exe'):'/usr/bin/ssh',args,dataDir,{file,entry:hostname+' '+key+'\n'}]
 }
 module.exports=launch
+module.exports.codexArgs=codexArgs

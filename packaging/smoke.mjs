@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
 const profile = mkdtempSync(join(tmpdir(), 'orbit-check-'))
-const child = spawn(process.argv[2], ['--user-data-dir=' + profile], {stdio:'inherit'})
+const child = spawn(resolve(process.argv[2]), ['--user-data-dir=' + profile], {stdio:'inherit'})
 const file = join(profile, 'workspace.json')
 try {
   for (let n=0; n<60 && !existsSync(file) && child.exitCode===null; n++) await sleep(500)

@@ -1,4 +1,4 @@
-﻿'use strict'
+'use strict'
 async function setupTodos(){
  const M=TodoModel, deck=$('#todoList'),editor=$('#todoEditor'),dialog=$('#todoDialog'),toast=$('#todoAlert')
  const collapsed=new Set(['completed'])
@@ -26,7 +26,7 @@ async function setupTodos(){
   try{
    const validated=M.validate(next)
    await api.saveTodos(validated)
-   data=validated;draw();return true
+   data=validated;Studio.todos(data);draw();return true
   }catch(e){
    alert(e.message.includes('Invalid reminder')?'Check the date, time and category names.':'Could not save reminders. Please try again.')
    return false
@@ -42,7 +42,9 @@ async function setupTodos(){
   })
   circle.className='todo-circle';circle.setAttribute('role','checkbox');circle.setAttribute('aria-checked',String(item.done))
   circle.setAttribute('aria-label',item.title)
-  const text=button('','Select reminder',()=>{
+  const linked=Studio.linked(item.id)
+  const text=button('',linked?'Open task terminal':'Select reminder',()=>{
+   if(linked){Studio.jump(item.id);return}
    const active=selected!==item.id
    selected=active?item.id:null
    deck.querySelector('.chosen')?.classList.remove('chosen')
@@ -50,10 +52,19 @@ async function setupTodos(){
   })
   text.className='todo-text';text.setAttribute('aria-label',item.title)
   text.append(el('span','todo-title',item.title))
+  if(linked){
+   node.classList.add('linked')
+   text.setAttribute('aria-label','Open task terminal · '+item.title)
+   text.querySelector('.todo-title').append(icon('arrow-up-right','#a5d7c7'))
+  }
   if(item.date)text.append(el('span','when'+(M.overdue(item)?' late':''),dateLabel(item)))
   const info=button('info','Reminder details',()=>details(item))
   info.className='todo-info'
   node.append(circle,text,info)
+  if(!item.done&&!linked){
+   const assign=button('sparkles','Assign Agent',()=>Studio.open(item.id,true),'Assign Agent')
+   assign.className='assignTask';node.append(assign)
+  }
   return node
  }
  function group(id,name,items){
@@ -78,7 +89,7 @@ async function setupTodos(){
  function draw(){
   const position=deck.scrollTop
   deck.replaceChildren()
-  const active=data.items.filter(t=>!t.done),done=data.items.filter(t=>t.done)
+  const visible=data.items.filter(Studio.belongs),active=visible.filter(t=>!t.done),done=visible.filter(t=>t.done)
   const sections=new Map(data.groups.map(g=>[g.id,[]]))
   sections.set('',[])
   const now=new Date()
@@ -185,7 +196,7 @@ async function setupTodos(){
   },isNew?'Add':'Save')
   if(!isNew){
    const remove=button('trash-2','Delete reminder',async()=>{
-    if(confirm('Delete this reminder?')&&await save({...data,items:data.items.filter(t=>t.id!==item.id)}))dialog.close()
+    if(confirm('Delete this reminder? Any associated agent runs or schedules will continue until cancelled in Agents.')&&await save({...data,items:data.items.filter(t=>t.id!==item.id)}))dialog.close()
    })
    remove.className='todo-delete';actions.prepend(remove)
   }
@@ -242,13 +253,15 @@ async function setupTodos(){
   },'Done')
   dialog.showModal()
  }
+ Studio.bind({details,draw,compose:()=>compose(),closeEditor,reveal,complete:id=>{const item=data.items.find(t=>t.id===id);return item&&upsert({...item,done:true})}})
+ Studio.todos(data)
  add.onclick=()=>compose()
  settings.onclick=customize
  api.reminderDue((text,id)=>{
   draw()
   toast.replaceChildren(icon('bell-ring'),el('span','',text))
   toast.hidden=false
-  toast.onclick=()=>{toast.hidden=true;if(s.collapsed){s.collapsed=false;render()}reveal(id)}
+  toast.onclick=()=>{toast.hidden=true;Studio.locate(id);if(s.collapsed){s.collapsed=false;render()}reveal(id)}
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,10000)
  })
  setInterval(()=>{if(!deck.contains(document.activeElement))draw()},60000)

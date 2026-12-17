@@ -1,11 +1,17 @@
-﻿'use strict'
+'use strict'
 const {createHash}=require('node:crypto')
 const check=(ok,message='Invalid workspace data')=>{if(!ok)throw Error(message)}
 const clean=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\p{Cc}\p{Cf}]/u.test(v)
 const validId=id=>typeof id==='string'&&/^[a-z0-9-]{1,64}$/.test(id)
 function project(p){
  check(p&&validId(p.id)&&['mac','pc'].includes(p.device)&&clean(p.name,64)&&p.name.trim()&&clean(p.dir,2048)&&Number.isInteger(p.art)&&p.art>=0&&p.art<=4)
- return {id:p.id,name:p.name,dir:p.dir,device:p.device,art:p.art,persist:p.persist===true,claude:p.claude!==false}
+ const out={id:p.id,name:p.name,dir:p.dir,device:p.device,art:p.art,persist:p.persist===true,claude:p.claude!==false}
+ if(p.assignment!==undefined){
+  const a=p.assignment
+  check(a&&validId(a.task)&&validId(a.source)&&a.source!==p.id&&['claude','codex'].includes(a.mode),'Invalid task terminal')
+  out.assignment={task:a.task,source:a.source,mode:a.mode}
+ }
+ return out
 }
 function hostKey(value){
  check(clean(value,512),'Invalid public host key')
@@ -22,6 +28,8 @@ function workspace(v){
  check(Array.isArray(v?.projects)&&v.projects.length>0&&v.projects.length<=128)
  const projects=v.projects.map(project),ids=new Set(projects.map(p=>p.id))
  check(ids.size===projects.length)
+ const tasks=projects.filter(p=>p.assignment).map(p=>p.assignment.task)
+ check(new Set(tasks).size===tasks.length,'A task already has a terminal')
  const subset=(a,set)=>Array.isArray(a)&&a.length>0&&a.length<=set.size&&new Set(a).size===a.length&&a.every(x=>set.has(x))
  check(subset(v.tabs,ids)&&subset(v.slots,new Set(v.tabs))&&v.slots.includes(v.active)&&Number.isInteger(v.layout)&&[1,2,2,3,3,3,4][v.layout]===v.slots.length)
  const hosts={},keys={}

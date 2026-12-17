@@ -11,6 +11,9 @@ Thumbs.db
 .env*
 workspace.json*
 reminders.json*
+*.sqlite*
+pre-agents/
+runner/
 *.hosts
 .ssh/
 *.pem

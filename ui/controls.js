@@ -4,19 +4,27 @@ function workspaceControls(){
  const handles=new Map()
  const bellQueue=new Set()
  const bells=$('#bells')
- const moveLabel=el('div','moveLabel')
- moveLabel.hidden=true
- document.body.append(moveLabel)
  let resizing,move,model,hot
  const paint=(node,box)=>{
   for(const key of ['left','top','width','height'])node.style[key]=box[key]+'px'
  }
  function arrange(){
-  if(!grid.clientWidth||!grid.clientHeight)return
-  model=PaneLayout.compute(s.layout,grid.clientWidth,grid.clientHeight,s.geometry.splits[s.layout])
+  // Preserve fractional CSS pixels at non-integer display scales.
+  const {width,height}=grid.getBoundingClientRect()
+  if(!width||!height)return
+  model=PaneLayout.compute(s.layout,width,height,s.geometry.splits[s.layout])
   model.panes.forEach((rect,i)=>{
    const node=panes.get(s.slots[i])
-   if(node)paint(node,rect)
+   if(!node)return
+   paint(node,rect)
+   // Match xterm's default cells to the surface even after swaps and zoom.
+   const surface=rect.left?'#1e1e1e':'#191919'
+   if(node.dataset.surface!==surface){
+    node.dataset.surface=surface
+    node.style.backgroundColor=surface
+   }
+   const term=live.get(s.slots[i])?.term
+   if(term&&term.options.theme.background!==surface)term.options.theme={...term.options.theme,background:surface}
   })
   for(const [key,h] of handles)h.hidden=!model.handles.some(part=>part.key===key)
   for(const part of model.handles){
@@ -77,7 +85,7 @@ function workspaceControls(){
   s.slots.forEach(fit)
  }
  function bind(handle,key){
-  handle.title='Drag to resize · Double-click to reset'
+  handle.setAttribute('aria-description','Drag to resize. Double-click or press Enter to reset.')
   handle.onpointerdown=e=>{
    if(e.button||resizing)return
    e.preventDefault();e.stopPropagation()
@@ -117,7 +125,6 @@ function workspaceControls(){
  function resetMove(){
   hot?.classList.remove('drop-target')
   hot=null
-  moveLabel.hidden=true
   document.body.classList.remove('moving')
   move=null
  }
@@ -136,10 +143,6 @@ function workspaceControls(){
    document.body.classList.add('moving')
    const next=dropTarget(e)
    if(next!==hot){hot?.classList.remove('drop-target');hot=next;hot?.classList.add('drop-target')}
-   moveLabel.textContent=(hot?'Swap · ':'Move · ')+profile(id).name
-   moveLabel.hidden=false
-   moveLabel.style.left=Math.min(e.clientX+12,innerWidth-moveLabel.offsetWidth-6)+'px'
-   moveLabel.style.top=Math.min(e.clientY+12,innerHeight-46)+'px'
   }
   bar.onpointerup=e=>{
    if(move?.bar!==bar)return

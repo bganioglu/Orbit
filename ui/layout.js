@@ -1,6 +1,7 @@
 'use strict'
 const PaneLayout = (() => {
- const gap = 8
+ // Handle hit areas straddle a shared edge without occupying layout space.
+ const grip = 8
  const clamp = (n,min,max) => Math.max(min,Math.min(max,n))
  const normal = (value,fallback,min,max) => Number.isFinite(value) ? clamp(value,min,max) : fallback
  function preferences(raw) {
@@ -19,15 +20,15 @@ const PaneLayout = (() => {
   const panes=[],handles=[]
   const box=(left,top,width,height)=>({left,top,width,height})
   function split(rect,key){
-   const vertical=key!=='y',total=(vertical?rect.width:rect.height)-gap
+   const vertical=key!=='y',total=vertical?rect.width:rect.height
    const min=Math.min(vertical?268:166,Math.floor(total/2))
    const pos=clamp(Math.round(total*sizes[key]),min,total-min)
    const {left,top,width:w,height:h}=rect
-   const track=vertical?box(left+pos,top,gap,h):box(left,top+pos,w,gap)
+   const track=vertical?box(left+pos-grip/2,top,grip,h):box(left,top+pos-grip/2,w,grip)
    handles.push({key,vertical,total,pos,min,track})
    return vertical
-    ? [box(left,top,pos,h),box(left+pos+gap,top,total-pos,h)]
-    : [box(left,top,w,pos),box(left,top+pos+gap,w,total-pos)]
+    ? [box(left,top,pos,h),box(left+pos,top,total-pos,h)]
+    : [box(left,top,w,pos),box(left,top+pos,w,total-pos)]
   }
   const all=box(0,0,width,height)
   if(layout===0)panes.push(all)

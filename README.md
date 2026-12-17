@@ -9,6 +9,12 @@ Run a development server, watch tests and work on another machine without juggli
 ![Orbit with a web app on the left and API and test terminals stacked on the right](docs/workspace.png)
 *The Orbit interface with sample terminal output.*
 
+## Agent workspace alpha
+
+The development version opens with separate local data. You can keep using the stable release alongside it. Select a TODO and choose **Assign Agent**. **Terminal** opens a new Claude Code or Codex tab in the selected project. Review the brief, then copy and paste it at the agent prompt. Click the linked TODO to return to the tab. For automatic planning, verification and review, switch to **Managed**. Managed runs can send project text to your selected provider and consume credits.
+
+[Alpha setup, limitations and privacy](docs/agents.md) · [Engineering plan and test status](PLAN.md)
+
 ## Download Orbit
 
 Choose your computer below. The downloads include the runtime. No Git, Node.js or terminal commands are needed.
@@ -167,8 +173,8 @@ Choose **Open terminal** and confirm the starting folder. Local shells work with
 | Jump to the next terminal bell | Ctrl+Shift+J | ⌘⇧J |
 | Hide a tab when another profile exists | Ctrl+W | ⌘W |
 
-- **Split the workspace.** Add a second terminal, drag a tab onto the workspace and choose a pane. Seven layouts fit up to four terminals.
-- **Resize.** Drag a divider or the sidebar edge. Double-click to reset it. In the four-pane grid, hold Shift to move both vertical dividers together.
+- **Split the workspace.** Add a second terminal and drag a tab onto the workspace. Hover over a layout, then drop on a highlighted tile. Seven layouts fit up to four terminals. The active pane has a tinted header. Drag where panes meet to resize them.
+- **Resize.** Drag the shared edge between terminals or the edge of the sidebar. Double-click to reset it. In the four-pane grid, hold Shift to resize both rows together.
 - **Rearrange.** Drag a pane header onto another pane to swap their positions. Drag tabs left or right to reorder them.
 - **Focus a pane.** Double-click its header. Double-click again to return to the split.
 - **Keep sessions running.** Close the window and reopen it from the tray or menu bar. Use **Quit Orbit** to exit the app.

@@ -35,6 +35,9 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run package
+      - name: Verify native packaged agent flows
+        if: runner.os == 'Windows' || matrix.arch == 'x64' || !inputs.cross
+        run: npm run test:packaged
       - if: runner.os == 'Windows'
         run: ./packaging/windows.ps1
       - if: runner.os == 'macOS'
